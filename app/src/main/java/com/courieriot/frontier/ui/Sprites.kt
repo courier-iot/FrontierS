@@ -35,8 +35,9 @@ inline fun DrawScope.drawSprite(
     flip: Boolean,
     pal: (Char) -> Color?,
 ) {
-    val left = cx - s.w * p / 2f
-    val top = bottom - s.h * p
+    // snap to whole pixels so sprites don't shimmer while moving
+    val left = kotlin.math.round(cx - s.w * p / 2f)
+    val top = kotlin.math.round(bottom - s.h * p)
     val sz = Size(p + 0.7f, p + 0.7f)
     for (i in s.xs.indices) {
         val c = pal(s.cs[i]) ?: continue

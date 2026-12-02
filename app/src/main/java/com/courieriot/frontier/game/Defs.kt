@@ -45,7 +45,9 @@ enum class Skill(val title: String, val verb: String) {
 
 enum class Activity(val label: String) { IDLE("Idle"), FIGHT("Fighting"), GATHER("Gathering") }
 
-fun xpToLevel(lv: Int): Double = 15.0 * lv.toDouble().pow(1.9) + 10.0
+/** Each class level costs 14% more XP than the one before (Idleon-style). */
+const val XP_GROWTH = 1.14
+fun xpToLevel(lv: Int): Double = 50.0 * XP_GROWTH.pow(lv - 1)
 fun skillXpToLevel(lv: Int): Double = 12.0 * lv.toDouble().pow(1.7) + 8.0
 
 // =====================================================================
@@ -249,23 +251,23 @@ data class MonsterDef(
 )
 
 val MONSTERS: Map<String, MonsterDef> = listOf(
-    MonsterDef("rock_mite", "Rock Mite", 1, 12.0, 3.0, 4.0, 2, 28f, Shape.BUG, 0xFF9C8B7A,
+    MonsterDef("rock_mite", "Rock Mite", 1, 12.0, 3.0, 6.0, 2, 28f, Shape.BUG, 0xFF9C8B7A,
         listOf(Drop("mite_shell", 0.35), Drop("copper_ore", 0.08), Drop("copper_helmet", 0.004))),
     MonsterDef("glow_slug", "Glow Slug", 3, 24.0, 5.0, 8.0, 4, 18f, Shape.SLUG, 0xFF7CFFB2,
         listOf(Drop("slug_gel", 0.35), Drop("moss_puff", 0.05), Drop("med_gel", 0.03))),
-    MonsterDef("crystal_crawler", "Crystal Crawler", 7, 70.0, 11.0, 20.0, 9, 32f, Shape.BUG, 0xFF7DF9FF,
+    MonsterDef("crystal_crawler", "Crystal Crawler", 7, 70.0, 11.0, 11.0, 9, 32f, Shape.BUG, 0xFF7DF9FF,
         listOf(Drop("crystal_leg", 0.30), Drop("iron_ore", 0.08), Drop("iron_helmet", 0.003))),
-    MonsterDef("shard_bat", "Shard Bat", 10, 95.0, 15.0, 30.0, 12, 40f, Shape.BAT, 0xFFB0A0FF,
+    MonsterDef("shard_bat", "Shard Bat", 10, 95.0, 15.0, 14.0, 12, 40f, Shape.BAT, 0xFFB0A0FF,
         listOf(Drop("bat_wing", 0.30), Drop("prism_shard", 0.05), Drop("med_gel", 0.03)), flying = true),
-    MonsterDef("spore_shambler", "Spore Shambler", 15, 230.0, 26.0, 60.0, 22, 16f, Shape.SLUG, 0xFFD0FF5A,
+    MonsterDef("spore_shambler", "Spore Shambler", 15, 230.0, 26.0, 18.0, 22, 16f, Shape.SLUG, 0xFFD0FF5A,
         listOf(Drop("spore_sack", 0.30), Drop("spore_stalk", 0.06), Drop("med_gel", 0.04)), size = 1.3f),
-    MonsterDef("fang_lizard", "Fang Lizard", 19, 330.0, 34.0, 85.0, 30, 44f, Shape.LIZARD, 0xFF5AFF8A,
+    MonsterDef("fang_lizard", "Fang Lizard", 19, 330.0, 34.0, 22.0, 30, 44f, Shape.LIZARD, 0xFF5AFF8A,
         listOf(Drop("lizard_fang", 0.28), Drop("starbloom", 0.03), Drop("prism_armor", 0.002))),
-    MonsterDef("hive_drone", "Hive Drone", 24, 520.0, 48.0, 130.0, 45, 46f, Shape.BAT, 0xFFC6FF3D,
+    MonsterDef("hive_drone", "Hive Drone", 24, 520.0, 48.0, 28.0, 45, 46f, Shape.BAT, 0xFFC6FF3D,
         listOf(Drop("hive_chitin", 0.30), Drop("void_ore", 0.05), Drop("nano_gel", 0.02)), flying = true),
-    MonsterDef("hive_warrior", "Hive Warrior", 28, 800.0, 65.0, 190.0, 60, 30f, Shape.BUG, 0xFFFFD23D,
+    MonsterDef("hive_warrior", "Hive Warrior", 28, 800.0, 65.0, 34.0, 60, 30f, Shape.BUG, 0xFFFFD23D,
         listOf(Drop("mandible", 0.25), Drop("hive_chitin", 0.15), Drop("feral_helmet", 0.002)), size = 1.35f),
-    MonsterDef("hive_queen", "Hive Queen", 35, 30000.0, 120.0, 6000.0, 2500, 22f, Shape.QUEEN, 0xFFFF5BE1,
+    MonsterDef("hive_queen", "Hive Queen", 35, 30000.0, 120.0, 3000.0, 2500, 22f, Shape.QUEEN, 0xFFFF5BE1,
         listOf(Drop("queen_jelly", 1.0)), size = 2.6f, boss = true),
 ).associateBy { it.id }
 
@@ -293,7 +295,15 @@ val NODES: Map<String, NodeDef> = listOf(
 enum class StationKind(val label: String) { TRADER("TRADER"), FORGE("FORGE"), STARMAP("STAR MAP"), BUNKS("CREW BUNKS") }
 
 data class StationDef(val kind: StationKind, val x: Float)
-data class NodeSpot(val node: String, val x: Float)
+data class NodeSpot(val node: String, val x: Float, val plat: Int = 0)
+
+/** A one-way platform. Index 0 of [MapDef.all] is always the ground. */
+data class Plat(val x1: Float, val x2: Float, val y: Float)
+
+/** A rope linking platform [bottom] to platform [top] at [x]. */
+data class Rope(val x: Float, val bottom: Int, val top: Int)
+
+const val PORTAL_INSET = 42f
 
 data class MapDef(
     val name: String,
@@ -307,13 +317,18 @@ data class MapDef(
     val ground: Long,
     val groundTop: Long,
     val planet: Long,
+    val plats: List<Plat> = emptyList(),
+    val ropes: List<Rope> = emptyList(),
     val unlockKills: Int = 0,
     val maxMobs: Int = 7,
     val town: Boolean = false,
     val boss: Boolean = false,
     val stations: List<StationDef> = emptyList(),
     val blurb: String = "",
-)
+) {
+    val all: List<Plat> = listOf(Plat(0f, width, 0f)) + plats
+    val topY: Float = all.maxOf { it.y }
+}
 
 const val TOWN = 0
 const val BOSS_MAP = 5
@@ -324,45 +339,61 @@ val MAPS = listOf(
         0xFF0B1030, 0xFF2A1F55, 0xFF1C1940, 0xFF262150, 0xFF2B2A44, 0xFF6B6F95, 0xFFFFB35A,
         town = true, maxMobs = 0,
         stations = listOf(
-            StationDef(StationKind.BUNKS, 170f),
-            StationDef(StationKind.TRADER, 400f),
-            StationDef(StationKind.FORGE, 640f),
-            StationDef(StationKind.STARMAP, 880f),
+            StationDef(StationKind.BUNKS, 200f),
+            StationDef(StationKind.TRADER, 420f),
+            StationDef(StationKind.FORGE, 650f),
+            StationDef(StationKind.STARMAP, 870f),
         ),
         blurb = "Your colony's landing pad on Kepler-9. Trade, forge and plan.",
     ),
     MapDef(
         "Crater Fields", 1700f, listOf("rock_mite", "glow_slug"),
-        listOf(NodeSpot("copper_vein", 420f), NodeSpot("moss_patch", 1250f)),
+        listOf(NodeSpot("copper_vein", 780f, 3), NodeSpot("moss_patch", 1520f, 0)),
         0xFF120A26, 0xFF5A2A4A, 0xFF3A2238, 0xFF4E2C40, 0xFF5A3A36, 0xFFB08060, 0xFF7DF9FF,
+        plats = listOf(Plat(260f, 640f, 72f), Plat(900f, 1360f, 72f), Plat(520f, 1020f, 144f)),
+        ropes = listOf(Rope(320f, 0, 1), Rope(1300f, 0, 2), Rope(600f, 1, 3), Rope(960f, 2, 3)),
         blurb = "Dusty craters full of Rock Mites and Glow Slugs.",
     ),
     MapDef(
         "Crystal Caves", 1800f, listOf("crystal_crawler", "shard_bat"),
-        listOf(NodeSpot("iron_vein", 380f), NodeSpot("prism_node", 1450f)),
+        listOf(NodeSpot("iron_vein", 640f, 4), NodeSpot("prism_node", 1350f, 5)),
         0xFF040A1A, 0xFF10304A, 0xFF0E2238, 0xFF143048, 0xFF1C2A40, 0xFF4AB8D8, 0xFFB57BFF,
+        plats = listOf(
+            Plat(150f, 560f, 75f), Plat(700f, 1100f, 75f), Plat(1250f, 1650f, 75f),
+            Plat(380f, 880f, 150f), Plat(1000f, 1450f, 150f),
+        ),
+        ropes = listOf(
+            Rope(210f, 0, 1), Rope(760f, 0, 2), Rope(1590f, 0, 3),
+            Rope(500f, 1, 4), Rope(820f, 2, 4), Rope(1050f, 2, 5), Rope(1300f, 3, 5),
+        ),
         unlockKills = 80,
         blurb = "Glittering tunnels. Bats swoop from the ceiling.",
     ),
     MapDef(
         "Spore Jungle", 1800f, listOf("spore_shambler", "fang_lizard"),
-        listOf(NodeSpot("spore_node", 420f), NodeSpot("starbloom_node", 1450f)),
+        listOf(NodeSpot("spore_node", 850f, 0), NodeSpot("starbloom_node", 900f, 3)),
         0xFF06140C, 0xFF1E4A22, 0xFF123018, 0xFF1A4020, 0xFF22381E, 0xFF6FBF4A, 0xFFFFE27A,
+        plats = listOf(Plat(200f, 700f, 78f), Plat(1000f, 1600f, 78f), Plat(450f, 1250f, 156f)),
+        ropes = listOf(Rope(260f, 0, 1), Rope(1540f, 0, 2), Rope(640f, 1, 3), Rope(1060f, 2, 3)),
         unlockKills = 150,
         blurb = "Humid alien jungle. Mind the fangs.",
     ),
     MapDef(
         "Hive Outskirts", 1800f, listOf("hive_drone", "hive_warrior"),
-        listOf(NodeSpot("void_vein", 900f)),
+        listOf(NodeSpot("void_vein", 900f, 2)),
         0xFF140A04, 0xFF5A3A0A, 0xFF3A2408, 0xFF4E3010, 0xFF3A2A12, 0xFFC6A23D, 0xFFFF5BE1,
+        plats = listOf(Plat(150f, 600f, 75f), Plat(500f, 1300f, 150f), Plat(1200f, 1650f, 75f)),
+        ropes = listOf(Rope(210f, 0, 1), Rope(1590f, 0, 3), Rope(560f, 1, 2), Rope(1250f, 3, 2)),
         unlockKills = 250,
         blurb = "The edge of the Hive. Something huge waits deeper in.",
     ),
     MapDef(
         "Queen's Chamber", 1200f, emptyList(), emptyList(),
         0xFF1A0414, 0xFF4A0A3A, 0xFF300828, 0xFF420C36, 0xFF2E0E26, 0xFFFF5BE1, 0xFFFF5BE1,
+        plats = listOf(Plat(70f, 320f, 85f), Plat(880f, 1130f, 85f)),
+        ropes = listOf(Rope(130f, 0, 1), Rope(1070f, 0, 2)),
         unlockKills = 300, maxMobs = 0, boss = true,
-        blurb = "Boss arena. Costs a Hive Sigil to enter.",
+        blurb = "Boss arena. Costs a Hive Sigil to enter. Climb the ledges to dodge her slam.",
     ),
 )
 

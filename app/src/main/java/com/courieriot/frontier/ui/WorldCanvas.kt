@@ -23,6 +23,7 @@ import com.courieriot.frontier.GameVM
 import com.courieriot.frontier.game.Cls
 import com.courieriot.frontier.game.Hero
 import com.courieriot.frontier.game.MAPS
+import com.courieriot.frontier.game.Mode
 import com.courieriot.frontier.game.Mob
 import com.courieriot.frontier.game.NODES
 import com.courieriot.frontier.game.Shape
@@ -38,7 +39,7 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 const val VIEW_H = 240f
-const val GROUND = 0.84f
+const val BASE = 0.9f
 
 private class Star(val x: Float, val y: Float, val r: Float, val tw: Float)
 
@@ -69,10 +70,10 @@ fun WorldCanvas(vm: GameVM, modifier: Modifier = Modifier) {
             .fillMaxSize()
             .pointerInput(Unit) {
                 detectTapGestures { o ->
+                    val w = vm.game.world
                     val scale = size.height / VIEW_H
-                    val groundY = size.height * GROUND
-                    val cam = vm.game.world.camX(size.width / scale)
-                    vm.tapWorld(cam + o.x / scale, (groundY - o.y) / scale)
+                    val base = size.height * BASE
+                    vm.tapWorld(w.camX + o.x / scale, (base - o.y) / scale + w.camY)
                 }
             },
     ) {
@@ -98,26 +99,30 @@ private fun DrawScope.drawWorld(world: World, hero: Hero, stars: List<Star>, pen
     val w = size.width
     val h = size.height
     val scale = h / VIEW_H
-    val groundY = h * GROUND
-    val viewW = w / scale
-    val cam = world.camX(viewW)
+    val base = h * BASE
+    world.viewW = w / scale
+    world.viewH = VIEW_H
+    val viewW = world.viewW
+    val cam = world.camX
+    val camY = world.camY
     val map = world.map
     val t = world.time
     fun sx(x: Float) = (x - cam) * scale
-    fun sy(y: Float) = groundY - y * scale
+    fun sy(y: Float) = base - (y - camY) * scale
+    val groundY = sy(0f)
 
     // ---- sky ----
-    drawRect(Brush.verticalGradient(listOf(Color(map.skyTop), Color(map.skyBottom)), 0f, groundY), Offset.Zero, Size(w, groundY))
+    drawRect(Brush.verticalGradient(listOf(Color(map.skyTop), Color(map.skyBottom)), 0f, h), Offset.Zero, Size(w, h))
     for (s in stars) {
         val x = ((s.x * w * 1.6f - cam * scale * 0.05f) % (w * 1.6f) + w * 1.6f) % (w * 1.6f)
         if (x > w) continue
         val a = 0.45f + 0.45f * sin(t * 1.5f + s.tw)
-        drawCircle(Color.White.copy(alpha = a), s.r * scale * 0.5f, Offset(x, s.y * groundY))
+        drawCircle(Color.White.copy(alpha = a), s.r * scale * 0.5f, Offset(x, s.y * h * 0.75f))
     }
     // planet
     val pc = Color(map.planet)
     val pcx = w * 0.78f - cam * scale * 0.03f
-    val pcy = groundY * 0.28f
+    val pcy = h * 0.22f + camY * scale * 0.08f
     drawCircle(pc.copy(alpha = 0.15f), 34f * scale, Offset(pcx, pcy))
     drawCircle(pc.shade(0.75f), 22f * scale, Offset(pcx, pcy))
     drawCircle(pc, 18f * scale, Offset(pcx - 3f * scale, pcy - 3f * scale))
@@ -141,10 +146,40 @@ private fun DrawScope.drawWorld(world: World, hero: Hero, stars: List<Star>, pen
 
     // ---- portals ----
     val idx = world.mapIdx
-    if (idx > 0) portal(pens, sx(8f), groundY, scale, t, 0xFF4DFFA6, "< ${MAPS[idx - 1].name}")
-    if (idx < MAPS.size - 1) {
-        val ok = vm_canTravel(world, idx + 1)
-        portal(pens, sx(map.width - 8f), groundY, scale, t, if (ok) 0xFF4DFFA6 else 0xFFFF4D6D, "${MAPS[idx + 1].name} >")
+    if (world.hasPortal(-1)) portal(pens, sx(world.portalX(-1)), groundY, scale, t, 0xFF4DFFA6, MAPS[idx - 1].name)
+    if (world.hasPortal(1)) {
+        val ok = world.portalOpen(idx + 1)
+        portal(pens, sx(world.portalX(1)), groundY, scale, t, if (ok) 0xFF4DFFA6 else 0xFFFF4D6D, MAPS[idx + 1].name)
+    }
+
+    // ---- platforms & ropes ----
+    for (r in map.ropes) {
+        val x = sx(r.x)
+        if (x < -20f || x > w + 20f) continue
+        val y1 = sy(world.platY(r.top)) - 2f * scale
+        val y0 = sy(world.platY(r.bottom))
+        drawLine(Color(0xFF8A6A4A), Offset(x, y1), Offset(x, y0), 2.4f * scale)
+        var ky = y1 + 4f * scale
+        while (ky < y0) {
+            drawRect(Color(0xFFB08A5A), Offset(x - 1.8f * scale, ky), Size(3.6f * scale, 1.4f * scale))
+            ky += 7f * scale
+        }
+        drawRect(Color(0xFF5A4A3A), Offset(x - 3f * scale, y1 - 1.5f * scale), Size(6f * scale, 3f * scale))
+    }
+    for (i in 1 until map.all.size) {
+        val p = map.all[i]
+        val x1 = sx(p.x1)
+        val x2 = sx(p.x2)
+        if (x2 < 0f || x1 > w) continue
+        val top = sy(p.y)
+        drawRect(Color(map.ground), Offset(x1, top), Size(x2 - x1, 8f * scale))
+        drawRect(Color(map.groundTop), Offset(x1, top), Size(x2 - x1, 2.5f * scale))
+        drawRect(Color.Black.copy(alpha = 0.25f), Offset(x1, top + 6f * scale), Size(x2 - x1, 2f * scale))
+        var bx = x1 + 6f * scale
+        while (bx < x2 - 6f * scale) {
+            drawRect(Color(map.ground).shade(0.7f), Offset(bx, top + 8f * scale), Size(3f * scale, 5f * scale))
+            bx += 42f * scale
+        }
     }
 
     // ---- stations ----
@@ -154,12 +189,13 @@ private fun DrawScope.drawWorld(world: World, hero: Hero, stars: List<Star>, pen
     map.nodes.forEachIndexed { i, spot ->
         val n = NODES.getValue(spot.node)
         val x = sx(spot.x)
+        val ny = sy(world.platY(spot.plat))
         if (x < -80f || x > w + 80f) return@forEachIndexed
         val c = Color(n.color)
         val p = 2.6f * scale
         val wob = if (world.targetNode == i && world.swing > 0f) sin(world.swing * 40f) * 1.5f * scale else 0f
         if (n.skill == Skill.MINING) {
-            drawSprite(Sprites.rock, x + wob, groundY, p, false) { ch ->
+            drawSprite(Sprites.rock, x + wob, ny, p, false) { ch ->
                 when (ch) {
                     'G' -> c
                     'R' -> Color(0xFF5A5470)
@@ -168,7 +204,7 @@ private fun DrawScope.drawWorld(world: World, hero: Hero, stars: List<Star>, pen
                 }
             }
         } else {
-            drawSprite(Sprites.plant, x + wob, groundY, p, false) { ch ->
+            drawSprite(Sprites.plant, x + wob, ny, p, false) { ch ->
                 when (ch) {
                     'P' -> c
                     'W' -> Color.White
@@ -178,11 +214,11 @@ private fun DrawScope.drawWorld(world: World, hero: Hero, stars: List<Star>, pen
                 }
             }
         }
-        label(pens, n.name, x, groundY - 34f * scale, 6.5f * scale, n.color)
+        label(pens, n.name, x, ny - 34f * scale, 6.5f * scale, n.color)
         if (world.targetNode == i) {
             val frac = (world.nodeProgress.getOrElse(i) { 0.0 } / n.hardness).toFloat().coerceIn(0f, 1f)
-            drawRect(Color.Black.copy(alpha = 0.6f), Offset(x - 16f * scale, groundY + 4f * scale), Size(32f * scale, 3f * scale))
-            drawRect(c, Offset(x - 16f * scale, groundY + 4f * scale), Size(32f * scale * frac, 3f * scale))
+            drawRect(Color.Black.copy(alpha = 0.6f), Offset(x - 16f * scale, ny - 40f * scale), Size(32f * scale, 3f * scale))
+            drawRect(c, Offset(x - 16f * scale, ny - 40f * scale), Size(32f * scale * frac, 3f * scale))
         }
     }
 
@@ -190,7 +226,7 @@ private fun DrawScope.drawWorld(world: World, hero: Hero, stars: List<Star>, pen
     val q = world.queen
     if (q != null && q.alive && world.slamWarn > 0f) {
         val a = 0.18f + 0.14f * sin(t * 18f)
-        drawRect(Color(0xFFFF4D6D).copy(alpha = a), Offset(sx(q.x - 230f), groundY - 120f * scale), Size(460f * scale, 120f * scale + 4f))
+        drawRect(Color(0xFFFF4D6D).copy(alpha = a), Offset(sx(q.x - world.slamRange), groundY - 60f * scale), Size(world.slamRange * 2f * scale, 60f * scale + 4f))
     }
 
     // ---- mobs ----
@@ -219,7 +255,36 @@ private fun DrawScope.drawWorld(world: World, hero: Hero, stars: List<Star>, pen
     }
 
     // ---- hero ----
-    drawHero(world, hero, sx(world.px), groundY, scale)
+    // ---- ground loot ----
+    for (g in world.items) {
+        val x = sx(g.x)
+        if (x < -20f || x > w + 20f) continue
+        val bob = if (g.landed) sin(t * 4f + g.x) * 1.2f * scale else 0f
+        val y = sy(g.y) - 3f * scale + bob
+        if (g.age > 4f && ((t * 10f).toInt() % 2 == 0)) continue
+        val c = Color(g.color)
+        if (g.id == com.courieriot.frontier.game.CREDITS_ID) {
+            drawCircle(c.shade(0.7f), 3.4f * scale, Offset(x, y))
+            drawCircle(c, 2.6f * scale, Offset(x, y - 0.4f * scale))
+        } else {
+            drawRect(c.copy(alpha = 0.3f), Offset(x - 5f * scale, y - 5f * scale), Size(10f * scale, 10f * scale))
+            drawRect(c, Offset(x - 3.5f * scale, y - 3.5f * scale), Size(7f * scale, 7f * scale))
+            drawRect(Color.White.copy(alpha = 0.7f), Offset(x - 3.5f * scale, y - 3.5f * scale), Size(2f * scale, 2f * scale))
+        }
+    }
+
+    // ---- tap marker ----
+    if (world.tapMarkT > 0f) {
+        val k = world.tapMarkT / 0.6f
+        drawOval(
+            Color(0xFF3DE0FF).copy(alpha = k),
+            Offset(sx(world.tapMarkX) - (6f + 8f * (1f - k)) * scale, sy(world.tapMarkY) - 2f * scale),
+            Size((12f + 16f * (1f - k)) * scale, 4f * scale),
+            style = Stroke(width = 1.5f * scale),
+        )
+    }
+
+    drawHero(world, hero, sx(world.px), sy(world.py), scale)
 
     // ---- projectiles ----
     for (p in world.projs) {
@@ -273,7 +338,6 @@ private fun DrawScope.drawWorld(world: World, hero: Hero, stars: List<Star>, pen
     }
 }
 
-private fun vm_canTravel(world: World, i: Int): Boolean = world.portalOpen(i)
 
 private fun DrawScope.hills(cam: Float, scale: Float, groundY: Float, w: Float, par: Float, base: Float, c: Color, freq: Float) {
     val path = Path()
@@ -301,8 +365,7 @@ private fun DrawScope.portal(pens: Pens, x: Float, groundY: Float, scale: Float,
         )
     }
     drawOval(Color.White.copy(alpha = 0.5f), Offset(x - 2.5f * scale, groundY - 46f * scale), Size(5f * scale, 44f * scale))
-    val lx = x.coerceIn(60f * scale, size.width - 60f * scale)
-    label(pens, name, lx, groundY - 58f * scale, 6.5f * scale, color)
+    label(pens, name, x, groundY - 58f * scale, 6.5f * scale, color)
 }
 
 private fun DrawScope.station(pens: Pens, kind: StationKind, x: Float, groundY: Float, scale: Float, t: Float) {
@@ -370,7 +433,7 @@ private fun DrawScope.drawMob(m: Mob, x: Float, bottom: Float, scale: Float) {
     val accent = if (m.def.boss) Color(0xFFFFD25A) else main.shade(0.8f)
     // shadow
     if (m.def.flying) {
-        drawOval(Color.Black.copy(alpha = 0.25f), Offset(x - 10f * scale, bottom + m.y * scale - 2f * scale), Size(20f * scale, 4f * scale))
+        drawOval(Color.Black.copy(alpha = 0.25f), Offset(x - 10f * scale, bottom + (m.y - m.floor) * scale - 2f * scale), Size(20f * scale, 4f * scale))
     }
     drawSprite(s, x, bottom, 2.4f * scale * m.def.size, m.dir < 0) { ch ->
         when (ch) {
@@ -391,10 +454,18 @@ private fun DrawScope.drawHero(world: World, hero: Hero, x: Float, groundY: Floa
     val hair = helmet?.let { Color(it.color) } ?: Color(0xFF6A3A2A)
     val body = armor?.let { Color(it.color).shade(0.85f) } ?: clsC.shade(0.8f)
     val alpha = if (world.dead > 0f) 0.35f else 1f
-    val frameB = world.moving && ((world.walkAnim * 8f).toInt() % 2 == 1)
-    val bob = if (world.moving) sin(world.walkAnim * 16f) * 0.6f * scale else 0f
-    val flip = world.facing < 0
-    drawOval(Color.Black.copy(alpha = 0.3f), Offset(x - 12f * scale, groundY - 2f * scale), Size(24f * scale, 4f * scale))
+    val climbing = world.mode == Mode.CLIMB
+    val frameB = if (climbing) ((world.climbAnim * 6f).toInt() % 2 == 1)
+    else world.moving && ((world.walkAnim / 11f).toInt() % 2 == 1)
+    val bob = when {
+        world.landSquash > 0f -> world.landSquash * 10f * scale
+        world.moving && !climbing -> -kotlin.math.abs(sin(world.walkAnim * 0.29f)) * 1.4f * scale
+        else -> 0f
+    }
+    val flip = if (climbing) ((world.climbAnim * 3f).toInt() % 2 == 1) else world.facing < 0
+    if (world.mode == Mode.WALK) {
+        drawOval(Color.Black.copy(alpha = 0.3f), Offset(x - 12f * scale, groundY - 2f * scale), Size(24f * scale, 4f * scale))
+    }
     drawSprite(if (frameB) Sprites.heroB else Sprites.heroA, x, groundY + bob, p, flip) { ch ->
         val c = when (ch) {
             'H' -> hair
@@ -409,6 +480,7 @@ private fun DrawScope.drawHero(world: World, hero: Hero, x: Float, groundY: Floa
         }
         c?.copy(alpha = alpha)
     }
+    if (world.mode != Mode.WALK) return
     // weapon / tool
     val f = world.facing
     val handX = x + f * 3.5f * p

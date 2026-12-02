@@ -28,6 +28,7 @@ class Game {
     val world = World(this)
     var dirty = false
     var toastMsg: String? = null
+    var openStation: StationKind? = null
     var toastT = 0f
     val pendingReports = mutableListOf<AfkReport>()
 
@@ -62,6 +63,7 @@ class Game {
         acc.active = acc.heroes.size - 1
         h.map = TOWN
         world.enter(TOWN, 300f)
+        world.invalidateStats()
         world.hp = h.derived().maxHp
         dirty = true
         toast("Welcome to Kepler-9, ${h.name}!")
@@ -82,6 +84,7 @@ class Game {
         parkActive()
         acc.active = i
         val h = acc.heroes[i]
+        world.invalidateStats()
         claimAfk(h)
         resumeHero(h)
         dirty = true
@@ -91,7 +94,7 @@ class Game {
     fun resumeHero(h: Hero) {
         val idx = if (h.map == BOSS_MAP) BOSS_MAP - 1 else h.map.coerceIn(0, MAPS.size - 1)
         val spot = MAPS[idx].nodes.getOrNull(h.nodeIdx)
-        world.enter(idx, spot?.x?.minus(30f) ?: 120f)
+        world.enter(idx, spot?.x?.minus(28f) ?: 120f, spot?.plat ?: 0)
         if (h.activity == Activity.GATHER && spot != null) world.targetNode = h.nodeIdx
         world.hp = h.derived().maxHp
         h.afkSince = System.currentTimeMillis()

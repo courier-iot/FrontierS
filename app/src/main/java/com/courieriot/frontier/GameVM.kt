@@ -14,15 +14,18 @@ import com.courieriot.frontier.game.StationKind
 import java.io.File
 
 enum class Tab(val label: String) {
-    GEAR("GEAR"), STATS("STATS"), TALENTS("TALENTS"), FORGE("FORGE"), SHOP("TRADER"), MAP("STAR MAP"), CREW("CREW")
+    GEAR("GEAR"), STATS("STATS"), TALENTS("TALENTS"), FORGE("FORGE"), SHOP("TRADER"), MAP("MAP"), CREW("CREW")
 }
 
 class GameVM(app: Application) : AndroidViewModel(app) {
     val game = Game()
 
     var frame by mutableLongStateOf(0L)
+    /** Bumped when menu data changes (user actions instantly, game events at most once a second). */
     var ui by mutableIntStateOf(0)
-    var tab by mutableStateOf(Tab.GEAR)
+    /** Fast tick for the HP/XP bars only. */
+    var hud by mutableIntStateOf(0)
+    var panel by mutableStateOf<Tab?>(null)
     var creating by mutableStateOf(false)
     var report by mutableStateOf<AfkReport?>(null)
     var toast by mutableStateOf<String?>(null)
@@ -31,6 +34,8 @@ class GameVM(app: Application) : AndroidViewModel(app) {
     private val file = File(app.filesDir, "frontier_save.json")
     private val backup = File(app.filesDir, "frontier_save.bak")
     private var uiAcc = 0f
+    private var hudAcc = 0f
+    private var dataPending = false
     private var saveAcc = 0f
     private var paused = false
 
@@ -72,15 +77,31 @@ class GameVM(app: Application) : AndroidViewModel(app) {
         game.step(dt)
         frame++
         uiAcc += dt
+        hudAcc += dt
         saveAcc += dt
-        if (uiAcc >= 0.25f || game.dirty) {
-            uiAcc = 0f
-            ui++
-            if (toast != game.toastMsg) toast = game.toastMsg
-        }
         if (game.dirty) {
             game.dirty = false
+            dataPending = true
+        }
+        if (hudAcc >= 0.12f) {
+            hudAcc = 0f
+            hud++
+        }
+        if (dataPending && uiAcc >= 1f) {
+            uiAcc = 0f
+            dataPending = false
+            ui++
             popReport()
+        }
+        if (toast != game.toastMsg) toast = game.toastMsg
+        game.openStation?.let {
+            game.openStation = null
+            panel = when (it) {
+                StationKind.TRADER -> Tab.SHOP
+                StationKind.FORGE -> Tab.FORGE
+                StationKind.STARMAP -> Tab.MAP
+                StationKind.BUNKS -> Tab.CREW
+            }
         }
         if (saveAcc >= 20f) {
             saveAcc = 0f
@@ -107,17 +128,17 @@ class GameVM(app: Application) : AndroidViewModel(app) {
     }
 
     fun tapWorld(wx: Float, wy: Float) {
-        when (game.world.tap(wx, wy)) {
-            StationKind.TRADER -> tab = Tab.SHOP
-            StationKind.FORGE -> tab = Tab.FORGE
-            StationKind.STARMAP -> tab = Tab.MAP
-            StationKind.BUNKS -> tab = Tab.CREW
-            null -> {}
-        }
+        game.world.tap(wx, wy)
+    }
+
+    fun togglePanel(t: Tab) {
+        panel = if (panel == t) null else t
     }
 
     fun act(block: Game.() -> Unit) {
         game.block()
+        game.dirty = true
+        uiAcc = 0f
         refresh()
     }
 
