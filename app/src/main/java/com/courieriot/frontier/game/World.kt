@@ -169,35 +169,6 @@ class World(private val game: Game) {
     fun buff(key: String): Double = if ((buffs[key] ?: 0f) > 0f) buffAmt[key] ?: 0.0 else 0.0
     fun cdLeft(s: ActiveSkill): Float = skillCd[s.id] ?: 0f
 
-    /** Seconds left on an Elite Lure. */
-    var lureT = 0f
-
-    /** The 6 hotbar slots. While gathering they show your resource talents for that node instead. */
-    fun hotbar(): List<ActiveSkill?> {
-        val h = game.hero ?: return emptyList()
-        val node = gatherSkill()
-        if (node != null) {
-            val res = skillsFor(h).filter { it.res == node }
-            return List(HOTBAR_SLOTS) { res.getOrNull(it) }
-        }
-        return h.load.bar.map { id -> id?.let { ACTIVE_BY_ID[it] }?.takeIf { h.rank(it.id) > 0 } }
-    }
-
-    /** Skill of the node being gathered right now, or null. */
-    fun gatherSkill(): Skill? =
-        if (targetNode >= 0) map.nodes.getOrNull(targetNode)?.let { NODES[it.node]?.skill } else null
-
-    fun heal(frac: Double) {
-        val d = derived ?: return
-        val amt = d.maxHp * frac
-        hp = min(d.maxHp, hp + amt)
-        text(px, py + 50f, "+${amt.toInt()}", 0xFF4DFFA6)
-        bursts.add(Burst(px, py + 20f, 26f, 0xFF4DFFA6, 0.4f))
-    }
-
-    fun canSummonMini(): Boolean =
-        MINI_BOSSES.any { it.map == mapIdx } && mobs.none { it.rank == 2 && it.alive }
-
     // ---- hero body ----
     var px = 80f
     var py = 0f
@@ -350,8 +321,6 @@ class World(private val game: Game) {
         game.buzz(60)
     }
 
-    private fun eliteChance(): Double = if (lureT > 0f) ELITE_CHANCE * 8 else ELITE_CHANCE
-
     private fun mobFor(i: Int): MonsterDef = MONSTERS.getValue(map.mobs[i % map.mobs.size])
 
     private fun spawnMob(def: MonsterDef, at: Float? = null, onPlat: Int? = null): Mob {
@@ -375,7 +344,7 @@ class World(private val game: Game) {
             }
         }
         val m = Mob(nextUid++, def, x.coerceIn(p.x1 + 14f, p.x2 - 14f), pi, p.y)
-        if (!map.boss && Random.nextDouble() < eliteChance()) m.applyMods(ELITE, 1, "Elite ${def.name}")
+        if (!map.boss && Random.nextDouble() < ELITE_CHANCE) m.applyMods(ELITE, 1, "Elite ${def.name}")
         mobs.add(m)
         return m
     }
@@ -861,10 +830,9 @@ class World(private val game: Game) {
     fun castSkill(s: ActiveSkill): Boolean {
         val h = game.hero ?: return false
         val d = derived ?: return false
-        if (dead > 0f || mode != Mode.WALK || h.rank(s.id) <= 0 || cdLeft(s) > 0f) return false
+        if (dead > 0f || mode != Mode.WALK || h.lvl < s.lvl || cdLeft(s) > 0f) return false
         if (s.sub != null && h.sub != s.sub) return false
-        val power = talentPower(h, s)
-        val base = d.dmg * (1.0 + buff("dmg")) * s.mult * d.skillMult * power
+        val base = d.dmg * (1.0 + buff("dmg")) * s.mult * d.skillMult
         fun hit(m: Mob, forceCrit: Boolean = false) {
             val c = forceCrit || Random.nextDouble() < d.crit
             damageMob(h, d, m, base * (if (c) d.critDmg else 1.0) * (0.9 + Random.nextDouble() * 0.2), c)
@@ -875,27 +843,9 @@ class World(private val game: Game) {
         when (s.kind) {
             SkillKind.BUFF -> {
                 val key = s.buff ?: return false
-                if (s.res != null && s.res != Skill.SMITHING && gatherSkill() != s.res) return false
                 buffs[key] = s.buffDur
-                // ranks and links make buffs stronger, but more gently than attacks
-                val amt = s.buffAmt * (1.0 + (power - 1.0) * 0.5)
-                buffAmt[key] = if (key == "guard") amt.coerceAtMost(0.8) else amt
+                buffAmt[key] = s.buffAmt
                 fx.add(Fx(FxKind.AURA, px, py, 1f, s.color, 26f, s.buffDur))
-            }
-            SkillKind.GATHER -> {
-                val skill = gatherSkill() ?: return false
-                if (skill != s.res) return false
-                val spot = map.nodes[targetNode]
-                val node = NODES.getValue(spot.node)
-                if ((h.skillLvl[node.skill] ?: 1) < node.lvl) return false
-                nodeProgress[targetNode] += h.power(node.skill, d) * s.mult * power
-                val y0 = platY(spot.plat)
-                fx.add(Fx(FxKind.RIFT, spot.x - 6f, y0 + 14f, 1f, s.color, 26f, 0.4f))
-                repeat(8) {
-                    parts.add(Particle(spot.x - 6f, y0 + 14f, Random.nextFloat() * 160f - 80f, 80f + Random.nextFloat() * 90f, 0.5f, node.color, 1.8f, 500f, y0))
-                }
-                shake = 0.15f; shakePower = 2f
-                yieldNode(h, spot, node)
             }
             SkillKind.STRIKE -> {
                 val t = target ?: return false
@@ -954,26 +904,15 @@ class World(private val game: Game) {
                 fx.add(Fx(FxKind.MUZZLE, px + facing * 19f, py + 21f, facing, 0xFFFFF0A0, 12f, 0.2f))
             }
         }
-        skillCd[s.id] = talentCd(h, s, d.cdr)
+        skillCd[s.id] = s.cd * (1f - d.cdr.toFloat())
         swing = 0.3f
         game.sound(Sfx.SKILL)
-        game.acc.bump("cast:any")
-        if (s.resource) game.acc.bump("cast:res")
         return true
     }
 
     private fun autoCast(h: Hero, d: Derived) {
-        for (s in hotbar()) {
-            if (s == null || s.resource || cdLeft(s) > 0f) continue
-            if (s.kind == SkillKind.BUFF && (buffs[s.buff] ?: 0f) > 0f) continue
-            if (castSkill(s)) return
-        }
-    }
-
-    /** While gathering, fires ready resource talents for that node by themselves. */
-    private fun autoCastGather() {
-        for (s in hotbar()) {
-            if (s == null || cdLeft(s) > 0f) continue
+        for (s in skillsFor(h)) {
+            if (h.lvl < s.lvl || cdLeft(s) > 0f) continue
             if (s.kind == SkillKind.BUFF && (buffs[s.buff] ?: 0f) > 0f) continue
             if (castSkill(s)) return
         }
@@ -981,11 +920,11 @@ class World(private val game: Game) {
 
     private fun useGel(d: Derived) {
         val id = when {
-            game.invCount("nano_gel") > 0 -> "nano_gel"
-            game.invCount("med_gel") > 0 -> "med_gel"
+            game.have("nano_gel") > 0 -> "nano_gel"
+            game.have("med_gel") > 0 -> "med_gel"
             else -> return
         }
-        game.spendCarried(id, 1)
+        game.spend(id, 1)
         val heal = d.maxHp * (item(id)?.heal ?: 0.4)
         hp = min(d.maxHp, hp + heal)
         gelCd = 4f
@@ -999,7 +938,7 @@ class World(private val game: Game) {
         val before = hp
         gelCd = 0f
         useGel(d)
-        if (hp == before) game.toast("No gels in your inventory")
+        if (hp == before) game.toast("No gels in cargo")
     }
 
     private fun attack(h: Hero, d: Derived, m: Mob) {
@@ -1024,11 +963,6 @@ class World(private val game: Game) {
             Cls.GUNSLINGER -> {
                 game.sound(Sfx.SHOOT)
                 projs.add(Proj(px + facing * 18f, py + 21f, m.uid, dmg, crit, h.cls.color, 0f, 640f))
-                if (d.chain > 0 && Random.nextDouble() < d.chain) {
-                    mobs.filter { it.alive && it.uid != m.uid && abs(it.x - px) < h.cls.range + 60f && abs(it.floor - py) < 60f }
-                        .minByOrNull { abs(it.x - m.x) }
-                        ?.let { o -> projs.add(Proj(px + facing * 18f, py + 23f, o.uid, dmg * 0.8, crit, 0xFF9AE8FF, 0f, 700f)) }
-                }
                 fx.add(Fx(FxKind.MUZZLE, px + facing * 19f, py + 21f, facing, 0xFFFFF0A0, 9f, 0.12f))
                 // ejected shell casing
                 parts.add(Particle(px + facing * 6f, py + 22f, -facing * (40f + Random.nextFloat() * 30f), 90f, 0.6f, 0xFFFFD25A, 1.4f, 500f, py))
@@ -1036,9 +970,6 @@ class World(private val game: Game) {
             Cls.VOIDMAGE -> {
                 game.sound(Sfx.CAST)
                 projs.add(Proj(px + facing * 8f, py + 36f, m.uid, dmg, crit, h.cls.color, d.aoe, 380f))
-                if (d.echo > 0 && Random.nextDouble() < d.echo) {
-                    projs.add(Proj(px - facing * 6f, py + 44f, m.uid, dmg * 0.6, crit, 0xFFFF8AE6, d.aoe, 300f))
-                }
                 fx.add(Fx(FxKind.CAST, px, py + 2f, facing, h.cls.color, 22f, 0.4f))
             }
         }
@@ -1127,17 +1058,6 @@ class World(private val game: Game) {
                 val g = pool.random()
                 dropItem(m, g.id, 1, g.color)
             }
-            // trophy for set emblems / relics / class weapons, plus a shot at tomes, tokens and set pieces
-            trophyFor(mapIdx)?.let { dropItem(m, it, 1, item(it)?.color ?: 0xFFFFD25A) }
-            if (Random.nextDouble() < 0.15 * d.drop) TOME_FOR_CLASS[h.cls]?.let { dropItem(m, it, 1, item(it)?.color ?: 0xFFFFFFFF) }
-            if (Random.nextDouble() < 0.10 * d.drop) dropItem(m, "respec_token", 1, 0xFFFF8AE6)
-            setForStage(mapIdx)?.let { st ->
-                if (Random.nextDouble() < 0.20 * d.drop) {
-                    val pid = st.pieces[Random.nextInt(2)]
-                    dropItem(m, pid, 1, st.color)
-                }
-            }
-            acc.bump("kill:mini")
             text(m.x, m.y + m.height + 44f, "${m.title} defeated!", 0xFFFFD25A, true)
             game.toast("${m.title} defeated!")
             shake = 0.4f; shakePower = 4f
@@ -1175,9 +1095,6 @@ class World(private val game: Game) {
                 dropItem(m, w, 1, 0xFFFF5BE1)
             }
             if (Random.nextDouble() < 0.15 * d.drop * loot) dropItem(m, "queen_crown", 1, 0xFFFF5BE1)
-            if (Random.nextDouble() < 0.15 * d.drop * loot) dropItem(m, "queen_helm", 1, 0xFFFF5BE1)
-            if (Random.nextDouble() < 0.12 * d.drop * loot) dropItem(m, "queen_mantle", 1, 0xFFFF5BE1)
-            if (Random.nextDouble() < 0.30 * loot) dropItem(m, "tome_grand", 1, 0xFFFF5BE1)
             for (o in mobs) if (o.alive) { o.alive = false; o.respawn = 9999f }
             text(m.x, 150f, "HIVE QUEEN DEFEATED", 0xFFFF5BE1, true)
             bursts.add(Burst(m.x, 40f, 200f, 0xFFFF5BE1, 1.2f))
@@ -1215,39 +1132,12 @@ class World(private val game: Game) {
         repeat(3) {
             parts.add(Particle(spot.x - 6f, y0 + 14f, Random.nextFloat() * 90f - 60f, 60f + Random.nextFloat() * 70f, 0.45f, node.color, 1.6f, 500f, y0))
         }
-        yieldNode(h, spot, node)
-        if (game.autoSkills && targetNode >= 0) autoCastGather()
-    }
-
-    /** Turns gathered progress into items (shared by normal swings and resource talents). */
-    private fun yieldNode(h: Hero, spot: NodeSpot, node: NodeDef) {
-        if (targetNode < 0) return
-        val y0 = platY(spot.plat)
         var n = 0
-        while (nodeProgress[targetNode] >= node.hardness && n < 12) {
+        while (nodeProgress[targetNode] >= node.hardness && n < 5) {
             nodeProgress[targetNode] -= node.hardness
             n++
         }
-        // Prospector's Eye / Overgrowth: extra copies
-        val extra = buff("yield:${node.skill.name}")
-        if (n > 0 && extra > 0) {
-            val whole = (n * extra).toInt()
-            n += whole + if (Random.nextDouble() < n * extra - whole) 1 else 0
-        }
         if (n > 0) {
-            // rare finds: gems from veins, Tomes of Trades from anything
-            val gem = when (node.item) {
-                "copper_ore", "iron_ore" -> "amber"
-                "prism_shard" -> "opal"
-                "void_ore" -> "void_pearl"
-                else -> null
-            }
-            if (gem != null && Random.nextDouble() < 0.012 * n) {
-                if (game.stash(h, gem, 1) == 0) { logLoot(gem, 1); text(spot.x, y0 + 70f, "Found ${item(gem)?.name}!", item(gem)?.color ?: 0xFFFFFFFF, true) }
-            }
-            if (Random.nextDouble() < 0.0015 * n) {
-                if (game.stash(h, "tome_trades", 1) == 0) { logLoot("tome_trades", 1); text(spot.x, y0 + 70f, "Found a Tome of Trades!", 0xFF5AFF8A, true) }
-            }
             val left = game.stash(h, node.item, n)
             if (left > 0) {
                 game.toast("Inventory full! Deposit at the Landing Zone storage.")
@@ -1345,7 +1235,7 @@ class World(private val game: Game) {
                 m.respawn -= dt
                 if (m.respawn <= 0f) {
                     m.alive = true
-                    if (Random.nextDouble() < eliteChance()) m.applyMods(ELITE, 1, "Elite ${m.def.name}")
+                    if (Random.nextDouble() < ELITE_CHANCE) m.applyMods(ELITE, 1, "Elite ${m.def.name}")
                     else m.applyMods(NORMAL_MODS, 0, null)
                     m.hp = m.maxHp
                     m.aggro = false
@@ -1581,7 +1471,6 @@ class World(private val game: Game) {
         }
         for (k in skillCd.keys.toList()) skillCd[k] = max(0f, (skillCd[k] ?: 0f) - dt)
         for (k in buffs.keys.toList()) buffs[k] = max(0f, (buffs[k] ?: 0f) - dt)
-        lureT = max(0f, lureT - dt)
         var i = texts.size - 1
         while (i >= 0) {
             val t = texts[i]; t.life -= dt; t.y += 30f * dt

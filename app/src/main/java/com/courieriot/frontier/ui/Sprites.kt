@@ -454,26 +454,6 @@ object Sprites {
         ".....ww.....", "....wCCw....", "...wCkkCw...", "..wCk..kCc..", "...cCkkCc...", "....cCCc....",
         ".....cc.....", "............",
     )
-    val iTome = icon(
-        "............", "..kkkkkkkk..", ".kCCCCCCCCk.", ".kCwwCCCCck.", ".kCCCwwCCck.", ".kCCCCCCCck.",
-        ".kCCwwwCCck.", ".kCCCCCCCck.", ".kcccccccck.", "..kkkkkkkk..", "............",
-    )
-    val iFood = icon(
-        "....w..w....", ".....w..w...", "....w..w....", "............", ".wCCCCCCCCw.", ".kCCwCCCCCk.",
-        "..kCCCCCCk..", "...kkkkkk...", "............",
-    )
-    val iFlask = icon(
-        ".....kk.....", ".....kk.....", ".....ww.....", "....wCCw....", "...wCCCCc...", "..wCwCCCCc..",
-        "..CCCCCCCc..", "..cCCCCCcc..", "...cccccc...", "............",
-    )
-    val iRelic = icon(
-        ".....ww.....", "....wCCw....", "...wCwCCc...", "..wCCCCCCc..", "..CCCkkCCc..", "..cCCkkCcc..",
-        "...cCCCCc...", "....cCCc....", ".....cc.....", "............",
-    )
-    val iGem = icon(
-        "............", "...wwwwww...", "..wCwCCwCc..", ".wCCCCCCCCc.", "..cCCCCCCc..", "...cCCCCc...",
-        "....cCCc....", ".....cc.....", "............",
-    )
     val iUnknown = icon(
         "...kkkkk....", "..kk...kk...", "..kk...kk...", "......kk....", ".....kk.....", ".....kk.....",
         "............", ".....kk.....", "............",
@@ -488,21 +468,12 @@ object Sprites {
         Slot.HELMET -> iHelmet
         Slot.ARMOR -> iArmor
         Slot.TRINKET -> iTrinket
-        Slot.RELIC -> iRelic
         Slot.PICK -> iPick
         Slot.SICKLE -> iSickle
         null -> when (d.type) {
-            ItemType.CONSUMABLE -> when {
-                d.use?.startsWith("tome:") == true -> iTome
-                d.use != null -> iSigil
-                d.effect.isNotEmpty() && d.heal > 0 -> iFood
-                d.effect.isNotEmpty() -> iFlask
-                else -> iGel
-            }
+            ItemType.CONSUMABLE -> iGel
             ItemType.KEY -> iSigil
             else -> when {
-                d.id == "amber" || d.id == "opal" || d.id == "void_pearl" -> iGem
-                d.id.startsWith("trophy_") -> iRelic
                 d.id.endsWith("_ore") || d.id == "prism_shard" -> iOre
                 d.id == "moss_puff" || d.id == "spore_stalk" || d.id == "starbloom" -> iPlant
                 else -> iPart

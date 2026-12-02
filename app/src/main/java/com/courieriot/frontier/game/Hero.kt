@@ -12,16 +12,6 @@ object GearReg {
     fun plus(id: String): Int = get(id)?.plus ?: 0
 }
 
-/** One saved build: passive Skills, Talent ranks and the 6-slot hotbar. */
-class Loadout {
-    val passives = mutableMapOf<String, Int>()
-    val ranks = mutableMapOf<String, Int>()
-    val bar = arrayOfNulls<String>(HOTBAR_SLOTS)
-}
-
-/** A timed effect from food or tonics: [amt] of a stat until [until] (epoch ms). */
-class Effect(val amt: Double, val until: Long)
-
 class Hero(var name: String, val cls: Cls) {
     var lvl = 1
     var sub: Sub? = null
@@ -32,19 +22,8 @@ class Hero(var name: String, val cls: Cls) {
     var xp = 0.0
     val stats = intArrayOf(5, 5, 5, 5)
     var statPts = 0
-    /** Skill Points (passives) earned: 1 per level. Talent Points (actives): 1 every [TALENT_EVERY] levels. */
-    var skillPtsEarned = 0
-    var talentPtsEarned = 1
-    val loadouts = MutableList(LOADOUTS) { Loadout() }
-    var lo = 0
-    val load: Loadout get() = loadouts[lo.coerceIn(0, loadouts.size - 1)]
-    /** Passive skill levels of the active loadout. */
-    val passives: MutableMap<String, Int> get() = load.passives
-    val skillPts: Int get() = skillPtsEarned - load.passives.values.sum()
-    val talentPts: Int get() = talentPtsEarned - load.ranks.values.sum()
-    /** Permanent extra ranks from tomes (shared by every loadout). */
-    val tomeRanks = mutableMapOf<String, Int>()
-    val effects = HashMap<String, Effect>()
+    var talentPts = 0
+    val talents = mutableMapOf<String, Int>()
     val equip = mutableMapOf<Slot, String>()
     val skillLvl = mutableMapOf(Skill.MINING to 1, Skill.HARVEST to 1, Skill.SMITHING to 1)
     val skillXp = mutableMapOf(Skill.MINING to 0.0, Skill.HARVEST to 0.0, Skill.SMITHING to 0.0)
@@ -59,41 +38,15 @@ class Hero(var name: String, val cls: Cls) {
     var nodeIdx = -1
     var afkSince = System.currentTimeMillis()
 
-    fun passive(id: String): Int = load.passives[id] ?: 0
-
-    /** Effective talent rank: loadout points + tomes, plus "+rank" gear lines once unlocked. */
-    fun rank(id: String): Int {
-        val base = (load.ranks[id] ?: 0) + (tomeRanks[id] ?: 0)
-        return if (base <= 0) 0 else base + bonus("rank").toInt()
-    }
-
-    fun pointRank(id: String): Int = load.ranks[id] ?: 0
-    fun totalRanks(): Int = load.ranks.values.sum() + tomeRanks.values.sum()
-
-    /** How many pieces of each gear set are worn. */
-    fun setCounts(): Map<String, Int> {
-        val m = HashMap<String, Int>()
-        for (id in equip.values) item(id)?.set?.let { m[it] = (m[it] ?: 0) + 1 }
-        return m
-    }
+    fun talent(id: String): Int = talents[id] ?: 0
 
     fun gear(): List<ItemDef> = equip.values.mapNotNull { item(it) }
 
     fun bonus(key: String): Double {
         var b = 0.0
-        for ((id, lv) in load.passives) {
-            val t = PASSIVE_BY_ID[id] ?: continue
+        for ((id, lv) in talents) {
+            val t = TALENT_BY_ID[id] ?: continue
             if (t.eff == key) b += t.per * lv
-            if (t.link != null && key == "t#${t.link}") b += t.linkPer * lv
-        }
-        for ((set, n) in setCounts()) {
-            val sd = SET_BY_KEY[set] ?: continue
-            if (n >= 2) sd.two[key]?.let { b += it }
-            if (n >= 3) sd.three[key]?.let { b += it }
-        }
-        if (effects.isNotEmpty()) {
-            val now = System.currentTimeMillis()
-            effects[key]?.let { if (it.until > now) b += it.amt }
         }
         for (id in equip.values) {
             val g = item(id) ?: continue
@@ -140,8 +93,6 @@ class Hero(var name: String, val cls: Cls) {
             cdr = bonus("cdr").coerceAtMost(0.5),
             creditMult = 1.0 + bonus("credits"),
             shardMult = 1.0 + bonus("shard"),
-            chain = bonus("chain").coerceAtMost(0.75),
-            echo = bonus("echo").coerceAtMost(0.75),
         )
     }
 
@@ -159,8 +110,7 @@ class Hero(var name: String, val cls: Cls) {
             xp -= xpToLevel(lvl)
             lvl++
             statPts += 3
-            skillPtsEarned += 1
-            if (lvl % TALENT_EVERY == 0) talentPtsEarned += 1
+            talentPts += 1
             ups++
         }
         return ups
@@ -206,8 +156,6 @@ data class Derived(
     val cdr: Double,
     val creditMult: Double,
     val shardMult: Double,
-    val chain: Double = 0.0,
-    val echo: Double = 0.0,
 ) {
     val avgHit: Double get() = dmg * (1.0 + crit * (critDmg - 1.0))
     val dps: Double get() = avgHit / atkInterval

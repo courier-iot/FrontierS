@@ -54,11 +54,11 @@ import com.courieriot.frontier.game.STAT_DESC
 import com.courieriot.frontier.game.STAT_NAMES
 import com.courieriot.frontier.game.Skill
 import com.courieriot.frontier.game.Slot
-import com.courieriot.frontier.game.PASSIVES
-import com.courieriot.frontier.game.SUB_PASSIVES
+import com.courieriot.frontier.game.TALENTS
+import com.courieriot.frontier.game.SUB_TALENTS
 import com.courieriot.frontier.game.ADVANCE_LVL
 import com.courieriot.frontier.game.canAdvance
-import com.courieriot.frontier.game.PassiveDef
+import com.courieriot.frontier.game.TalentDef
 import com.courieriot.frontier.game.fmt
 import com.courieriot.frontier.game.skillXpToLevel
 import com.courieriot.frontier.game.xpToLevel
@@ -78,7 +78,6 @@ import com.courieriot.frontier.game.enhanceCost
 import com.courieriot.frontier.game.enhance
 import com.courieriot.frontier.game.PLUS_STEP
 import com.courieriot.frontier.game.MAX_PLUS
-import com.courieriot.frontier.game.useItem
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import com.courieriot.frontier.game.item as itemDef
 
@@ -99,7 +98,7 @@ fun statLine(d: ItemDef): String {
     if (d.def > 0) parts.add("DEF ${d.def}")
     if (d.hp > 0) parts.add("HP ${d.hp}")
     if (d.power > 0) parts.add("PWR ${d.power}")
-    d.bonus.forEach { (k, v) -> parts.add(com.courieriot.frontier.game.bonusText(k, v)) }
+    d.bonus.forEach { (k, v) -> parts.add("${BONUS_NAMES[k] ?: k} +${pct(v)}") }
     if (d.heal > 0) parts.add("Heals ${pct(d.heal)}")
     return parts.joinToString(" · ")
 }
@@ -300,23 +299,10 @@ private fun ItemCard(vm: GameVM, id: String, where: Where, onClose: () -> Unit) 
             val bNew = allBonus(id, d)
             val bCur = allBonus(curId, cur)
             for (k in (bNew.keys + bCur.keys)) {
-                val flat = k in com.courieriot.frontier.game.FLAT_BONUS
-                Compare(if (flat) (BONUS_NAMES[k] ?: k) else "${BONUS_NAMES[k] ?: k} %", (bCur[k] ?: 0.0) * (if (flat) 1 else 100), (bNew[k] ?: 0.0) * (if (flat) 1 else 100))
+                Compare("${BONUS_NAMES[k] ?: k} %", (bCur[k] ?: 0.0) * 100, (bNew[k] ?: 0.0) * 100)
             }
             GearReg.get(id)?.bonus?.takeIf { it.isNotEmpty() }?.let { rolls ->
-                T("★ Rolled: " + rolls.entries.joinToString(", ") { (k, v) -> com.courieriot.frontier.game.bonusText(k, v) }, Pal.Cyan, 10.sp)
-            }
-            d.set?.let { key -> com.courieriot.frontier.game.SET_BY_KEY[key] }?.let { st ->
-                val worn = h.setCounts()[st.key] ?: 0
-                T("SET · ${st.name} ($worn/3 worn)", Color(st.color), 11.sp, bold = true, modifier = Modifier.padding(top = 4.dp))
-                T(
-                    "2 pieces: " + st.two.entries.joinToString { com.courieriot.frontier.game.bonusText(it.key, it.value) },
-                    if (worn >= 2) Pal.Green else Pal.Dim, 10.sp,
-                )
-                T(
-                    "3 pieces: " + st.three.entries.joinToString { com.courieriot.frontier.game.bonusText(it.key, it.value) },
-                    if (worn >= 3) Pal.Green else Pal.Dim, 10.sp,
-                )
+                T("★ Rolled: " + rolls.entries.joinToString(", ") { (k, v) -> "${BONUS_NAMES[k] ?: k} +${pct(v)}" }, Pal.Cyan, 10.sp)
             }
         } else {
             val s = statLine(d)
@@ -335,19 +321,11 @@ private fun ItemCard(vm: GameVM, id: String, where: Where, onClose: () -> Unit) 
                 PixelButton(why ?: "EQUIP", Pal.Cyan, enabled = why == null && n > 0, small = true) { vm.act { equip(id) }; onClose() }
             }
             if (slot != null && where != Where.CHEST && gearPlus(id) < MAX_PLUS) {
-                val town = vm.game.world.map.town
-                PixelButton("UPGRADE", Pal.Gold, small = true, sub = if (town) "+${gearPlus(id) + 1}" else "at Forge") {
+                PixelButton("UPGRADE", Pal.Gold, small = true, sub = "+${gearPlus(id) + 1}") {
                     vm.forgeTab = 6
                     vm.upgradeSel = id
-                    vm.togglePanel(com.courieriot.frontier.Tab.FORGE)
+                    vm.panel = com.courieriot.frontier.Tab.FORGE
                 }
-            }
-            val usable = d.type == ItemType.CONSUMABLE && (d.effect.isNotEmpty() || (d.use != null && d.use != "respec" && !d.use.startsWith("tome:")))
-            if (usable && where == Where.INV && n > 0) {
-                PixelButton("USE", Pal.Green, small = true) { vm.act { useItem(id) } }
-            }
-            if (d.use?.startsWith("tome:") == true || d.use == "respec") {
-                PixelButton("ABILITIES", Pal.Violet, small = true, sub = "use there") { vm.togglePanel(com.courieriot.frontier.Tab.ABILITIES); onClose() }
             }
             if (where == Where.INV && n > 0) {
                 PixelButton("DEPOSIT", Pal.Violet, enabled = town, small = true, sub = if (town) "all $n" else "in town") { vm.act { deposit(id, n) }; onClose() }
@@ -380,10 +358,7 @@ fun GearPanel(vm: GameVM) {
     val game = vm.game
     val h = game.hero ?: return
     val acc = game.acc
-    // the storage chest is a building in the Landing Zone: only reachable while in town
-    val town = game.world.map.town
-    var chestPick by remember { mutableStateOf(vm.gearChest) }
-    val chestTab = chestPick && town
+    var chestTab by remember { mutableStateOf(vm.gearChest) }
     var filter by remember { mutableStateOf(0) }
     var sel by remember { mutableStateOf<String?>(null) }
     var selWhere by remember { mutableStateOf(Where.INV) }
@@ -417,17 +392,13 @@ fun GearPanel(vm: GameVM) {
                     }
                 }
             }
-            if (town) {
-                SubTabs(listOf("INVENTORY ${h.inv.size}/${game.invCap()}", "STORAGE CHEST ${acc.cargo.size}"), if (chestTab) 1 else 0) {
-                    chestPick = it == 1; sel = null
-                }
-            } else {
-                T("INVENTORY ${h.inv.size}/${game.invCap()}  ·  storage chest is in the Landing Zone", Pal.Dim, 11.sp, bold = true, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+            SubTabs(listOf("INVENTORY ${h.inv.size}/${game.invCap()}", "STORAGE CHEST ${acc.cargo.size}"), if (chestTab) 1 else 0) {
+                chestTab = it == 1; sel = null
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { SubTabs(GEAR_FILTERS, filter) { filter = it } }
-                if (!chestTab && town) {
-                    PixelButton("STORE MATS", Pal.Violet, small = true, sub = "to chest") {
+                if (!chestTab) {
+                    PixelButton("STORE MATS", Pal.Violet, enabled = game.inTown(), small = true, sub = if (game.inTown()) "to chest" else "in town") {
                         vm.act { depositAll(materialsOnly = true) }
                     }
                 }
@@ -650,10 +621,86 @@ private fun SkillsSheet(vm: GameVM) {
 }
 
 // =====================================================================
+//  TALENTS
+// =====================================================================
+
+@Composable
+fun TalentsPanel(vm: GameVM) {
+    live(vm)
+    val h = vm.game.hero ?: return
+    var tab by remember { mutableStateOf(0) }
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            T("POINTS: ${h.talentPts}", if (h.talentPts > 0) Pal.Gold else Pal.Dim, 13.sp, bold = true)
+            Spacer(Modifier.weight(1f))
+            PixelButton("RESET", Pal.Red, enabled = h.talents.isNotEmpty(), small = true, sub = "⬡ ${fmt(vm.game.talentResetCost(h))}") {
+                vm.act { resetTalents() }
+            }
+        }
+        val sub = h.sub
+        val tabs = listOf(h.cls.title.uppercase(), "UNIVERSAL") + (if (sub != null) listOf(sub.title.uppercase()) else emptyList())
+        SubTabs(tabs, tab.coerceAtMost(tabs.size - 1)) { tab = it }
+        if (vm.game.canAdvance()) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 10.dp).clip(RoundedCornerShape(6.dp)).background(Pal.Gold.copy(alpha = 0.15f)).padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                T("Lv $ADVANCE_LVL reached: choose your subclass!", Pal.Gold, 12.sp, bold = true, modifier = Modifier.weight(1f))
+                PixelButton("ADVANCE", Pal.Gold, small = true) { vm.advancing = true }
+            }
+        }
+        val list = when {
+            tab == 2 && sub != null -> SUB_TALENTS.filter { it.sub == sub }
+            tab == 1 -> TALENTS.filter { it.cls == null }
+            else -> TALENTS.filter { it.cls == h.cls }
+        }
+        PanelList {
+            items(list, key = { it.id }) { t -> TalentRow(vm, t) }
+            item { Spacer(Modifier.height(12.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun TalentRow(vm: GameVM, t: TalentDef) {
+    live(vm)
+    val h = vm.game.hero ?: return
+    val lv = h.talent(t.id)
+    val maxed = lv >= t.max
+    val per = if (t.pct) pct(t.per) else String.format("%.1f", t.per)
+    val now = if (t.pct) pct(t.per * lv) else String.format("%.1f", t.per * lv)
+    val col = t.sub?.let { Color(it.color) } ?: if (t.cls != null) Color(h.cls.color) else Pal.Violet
+    Card(border = if (lv > 0) col.copy(alpha = 0.55f) else Pal.Line) {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    T(t.name, Pal.Text, 13.sp, bold = true)
+                    T("${t.desc}: +$now  (+$per per level)", Pal.Dim, 10.sp)
+                }
+                val ok = h.talentPts > 0 && !maxed
+                PixelButton("+1", col, enabled = ok, small = true) { vm.act { addTalent(t.id, 1) } }
+                Spacer(Modifier.width(4.dp))
+                PixelButton("+5", col, enabled = ok, small = true) { vm.act { addTalent(t.id, 5) } }
+                Spacer(Modifier.width(4.dp))
+                PixelButton("MAX", col, enabled = ok, small = true) { vm.act { addTalent(t.id, t.max) } }
+            }
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Bar(lv.toFloat() / t.max, if (maxed) Pal.Gold else col, Modifier.weight(1f), 5.dp)
+                T("  $lv/${t.max}", if (maxed) Pal.Gold else Pal.Dim, 10.sp, bold = true)
+            }
+        }
+    }
+}
+
+// =====================================================================
 //  FORGE
 // =====================================================================
 
-private val FORGE_TABS = listOf("SUPPLIES", "WEAPONS", "ARMOR", "TOOLS", "ACCESSORIES", "REFINERY", "UPGRADE")
+private val FORGE_TABS = listOf("SUPPLIES", "WEAPONS", "ARMOR", "TOOLS", "TRINKETS", "REFINERY", "UPGRADE")
 
 private fun forgeTab(r: Recipe): Int {
     val d = itemDef(r.out) ?: return 0
@@ -661,7 +708,7 @@ private fun forgeTab(r: Recipe): Int {
         Slot.WEAPON -> 1
         Slot.HELMET, Slot.ARMOR -> 2
         Slot.PICK, Slot.SICKLE -> 3
-        Slot.TRINKET, Slot.RELIC -> 4
+        Slot.TRINKET -> 4
         null -> 0
     }
 }
@@ -684,7 +731,6 @@ fun ForgePanel(vm: GameVM) {
                         if (h.affinity(Skill.SMITHING)) " ★" else "",
                     Pal.Cyan, 11.sp, bold = true, modifier = Modifier.padding(bottom = 4.dp),
                 )
-                QuenchRow(vm)
             }
             if (known.isEmpty()) item { T("No recipes discovered here yet. Collect materials to reveal them.", Pal.Dim, 12.sp) }
             items(known, key = { it.out }) { r -> RecipeCard(vm, r) }
@@ -871,7 +917,6 @@ fun CrewPanel(vm: GameVM) {
                         T(
                             "Mining ${h.skillLvl[Skill.MINING]} · Harvest ${h.skillLvl[Skill.HARVEST]} · Smith ${h.skillLvl[Skill.SMITHING]}" +
                                 (if (h.statPts > 0) " · ${h.statPts} stat pts" else "") +
-                                (if (h.skillPts > 0) " · ${h.skillPts} skill pts" else "") +
                                 (if (h.talentPts > 0) " · ${h.talentPts} talent pts" else ""),
                             Pal.Dim, 10.sp,
                         )

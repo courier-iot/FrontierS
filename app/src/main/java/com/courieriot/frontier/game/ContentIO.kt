@@ -42,9 +42,6 @@ object ContentIO {
                 if (d.bonus.isNotEmpty()) put("bonus", LinkedHashMap(d.bonus))
                 if (d.heal != 0.0) put("heal", d.heal)
                 if (d.desc.isNotEmpty()) put("desc", d.desc)
-                if (d.effect.isNotEmpty()) { put("effect", LinkedHashMap(d.effect)); put("dur", d.dur) }
-                d.use?.let { put("use", it) }
-                d.set?.let { put("set", it) }
             }
         }
         out["monsters"] = MONSTERS.values.map { m ->
@@ -88,10 +85,10 @@ object ContentIO {
         out["quests"] = QUESTS.map { q ->
             linkedMapOf<String, Any?>(
                 "title" to q.title, "text" to q.text, "type" to q.type.name, "key" to q.key, "n" to q.n,
-                "credits" to q.credits, "items" to pairs(q.items), "teleports" to q.teleports, "talentPts" to q.talentPts,
+                "credits" to q.credits, "items" to pairs(q.items), "teleports" to q.teleports,
             )
         }
-        out["shards"] = SHARDS.values.map { linkedMapOf<String, Any?>("monster" to it.monster, "bonus" to it.bonus, "per" to it.per, "desc" to it.desc, "link" to it.link) }
+        out["shards"] = SHARDS.values.map { linkedMapOf<String, Any?>("monster" to it.monster, "bonus" to it.bonus, "per" to it.per, "desc" to it.desc) }
         out["refines"] = REFINES.map {
             linkedMapOf<String, Any?>("bar" to it.bar, "ore" to it.ore, "oreQty" to it.oreQty, "secs" to it.secs, "smithXp" to it.smithXp, "lvl" to it.lvl)
         }
@@ -121,8 +118,6 @@ object ContentIO {
                     lvl = o.int("lvl", 1), atk = o.int("atk"), def = o.int("def"), hp = o.int("hp"), power = o.int("power"),
                     bonus = o["bonus"].obj().mapValues { (it.value as? Double) ?: 0.0 },
                     heal = o.dbl("heal"), desc = o.str("desc"),
-                    effect = o["effect"].obj().mapValues { (it.value as? Double) ?: 0.0 }, dur = o.int("dur"),
-                    use = o.strOrNull("use"), set = o.strOrNull("set"),
                 )
             }
             val monsters = root["monsters"].list().map { it.obj() }.map { o ->
@@ -158,9 +153,9 @@ object ContentIO {
             val recipes = root["recipes"].list().map { it.obj() }.map { o -> Recipe(o.str("out"), o.int("qty", 1), readPairs(o["cost"]), o.int("credits")) }
             val shop = root["shop"].list().map { it.obj() }.map { o -> ShopEntry(o.str("item"), o.int("price"), o.strOrNull("needs")) }
             val quests = root["quests"].list().map { it.obj() }.map { o ->
-                Quest(o.str("title"), o.str("text"), QType.valueOf(o.str("type")), o.str("key"), o.int("n", 1), o.int("credits"), readPairs(o["items"]), o.int("teleports"), o.int("talentPts"))
+                Quest(o.str("title"), o.str("text"), QType.valueOf(o.str("type")), o.str("key"), o.int("n", 1), o.int("credits"), readPairs(o["items"]), o.int("teleports"))
             }
-            val shards = root["shards"].list().map { it.obj() }.map { o -> ShardDef(o.str("monster"), o.str("bonus"), o.dbl("per"), o.str("desc"), o.str("link")) }
+            val shards = root["shards"].list().map { it.obj() }.map { o -> ShardDef(o.str("monster"), o.str("bonus"), o.dbl("per"), o.str("desc")) }
             val refines = root["refines"].list().map { it.obj() }.map { o ->
                 RefineDef(o.str("bar"), o.str("ore"), o.int("oreQty", 3), o.int("secs", 30), o.dbl("smithXp"), o.int("lvl", 1))
             }
@@ -217,7 +212,6 @@ object ContentIO {
             for ((id, _) in r.cost) if (id !in items) return "Recipe for ${r.out} needs unknown item $id"
         }
         if ("hive_queen" !in monsters) return "The Hive Queen is missing"
-        for (s in SETS) for (p in s.pieces) if (p !in items) return "Gear set ${s.name} is missing piece $p"
         return null
     }
 }
