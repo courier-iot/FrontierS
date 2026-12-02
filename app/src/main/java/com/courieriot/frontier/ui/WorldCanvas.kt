@@ -470,6 +470,8 @@ private fun DrawScope.station(pens: Pens, kind: StationKind, x: Float, groundY: 
         StationKind.FORGE -> Color(0xFF4A2A1A) to Color(0xFFFF8A3D)
         StationKind.STARMAP -> Color(0xFF1A3A4A) to Color(0xFF3DE0FF)
         StationKind.BUNKS -> Color(0xFF2E2050) to Color(0xFFB57BFF)
+        StationKind.QUESTS -> Color(0xFF3A3010) to Color(0xFFFFE27A)
+        StationKind.CHEST -> Color(0xFF2A1E14) to Color(0xFFC0CCD8)
     }
     val bw = 64f * scale
     val bh = 54f * scale
@@ -499,6 +501,20 @@ private fun DrawScope.station(pens: Pens, kind: StationKind, x: Float, groundY: 
         }
         StationKind.TRADER -> drawCircle(accent, 5f * scale, Offset(x, top + 14f * scale))
         StationKind.BUNKS -> drawRect(accent.copy(alpha = 0.5f), Offset(x - 14f * scale, top + 28f * scale), Size(28f * scale, 2f * scale))
+        StationKind.QUESTS -> {
+            // quest board with a bobbing "!" marker
+            drawRect(Color(0xFF6A4A2A), Offset(x - 18f * scale, top + 26f * scale), Size(36f * scale, 2f * scale))
+            val bob = sin(t * 4f) * 2f * scale
+            drawRect(accent, Offset(x - 2f * scale, top - 34f * scale + bob), Size(4f * scale, 10f * scale))
+            drawRect(accent, Offset(x - 2f * scale, top - 21f * scale + bob), Size(4f * scale, 4f * scale))
+        }
+        StationKind.CHEST -> {
+            // big storage crate in front of the door
+            drawRect(Color(0xFF0C0A14), Offset(x + 12f * scale, groundY - 15f * scale), Size(24f * scale, 15f * scale))
+            drawRect(Color(0xFF8A6A4A), Offset(x + 13f * scale, groundY - 14f * scale), Size(22f * scale, 13f * scale))
+            drawRect(accent, Offset(x + 13f * scale, groundY - 9f * scale), Size(22f * scale, 2f * scale))
+            drawRect(Color(0xFFFFD25A), Offset(x + 22f * scale, groundY - 10f * scale), Size(4f * scale, 4f * scale))
+        }
     }
     label(pens, kind.label, x, top - 12f * scale, 7.5f * scale, accent.toArgb().toLong())
 }
