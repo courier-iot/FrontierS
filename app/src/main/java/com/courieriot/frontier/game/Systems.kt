@@ -68,6 +68,15 @@ fun Game.spend(id: String, n: Int): Boolean {
 
 fun Game.inTown(): Boolean = world.map.town
 
+/** Spends only from what the active hero is carrying (gels, sigils: the chest stays in town). */
+fun Game.spendCarried(id: String, n: Int): Boolean {
+    val h = hero ?: return false
+    val c = h.inv[id] ?: 0
+    if (c < n) return false
+    if (c == n) h.inv.remove(id) else h.inv[id] = c - n
+    return true
+}
+
 fun Game.deposit(id: String, n: Int) {
     val h = hero ?: return
     val have = h.inv[id] ?: return
@@ -106,7 +115,10 @@ fun Game.recomputeBoosts() {
     for ((id, n) in acc.shards) {
         val s = SHARDS[id] ?: continue
         val tier = shardTier(n)
-        if (tier > 0) m[s.bonus] = (m[s.bonus] ?: 0.0) + s.per * tier
+        if (tier > 0) {
+            m[s.bonus] = (m[s.bonus] ?: 0.0) + s.per * tier
+            if (s.link.isNotEmpty()) m["t#${s.link}"] = (m["t#${s.link}"] ?: 0.0) + SHARD_LINK_PER * tier
+        }
     }
     // crew synergy: your best specialist teaches everyone else
     fun best(sk: Skill) = acc.heroes.maxOfOrNull { it.skillLvl[sk] ?: 1 } ?: 1
@@ -160,9 +172,10 @@ fun Game.advance(s: Sub) {
     val h = hero ?: return
     if (!canAdvance() || s.cls != h.cls) return
     h.sub = s
-    h.talentPts += 3
+    h.skillPtsEarned += 3
+    h.talentPtsEarned += 1
     world.invalidateStats()
-    toast("You are now a ${s.title}! +3 talent points")
+    toast("You are now a ${s.title}! +3 Skill Points, +1 Talent Point")
     sound(Sfx.LEVEL)
     dirty = true
 }
@@ -179,6 +192,7 @@ private fun Game.counterFor(type: QType, key: String): Long = when (type) {
     QType.SMELT -> acc.counter("smelt:$key")
     QType.FORGE -> acc.counters.filterKeys { it.startsWith("forge:$key") }.values.sum()
     QType.BOSS -> acc.counter("kill:$key")
+    QType.CAST -> acc.counter("cast:$key")
     else -> 0L
 }
 
@@ -194,6 +208,8 @@ fun Game.questProgress(q: Quest): Int = when (q.type) {
     QType.LEVEL -> hero?.lvl ?: 0
     QType.SKILL_LVL -> runCatching { hero?.skillLvl?.get(Skill.valueOf(q.key)) }.getOrNull() ?: 0
     QType.ADVANCE -> if (acc.heroes.any { it.sub != null }) 1 else 0
+    QType.RANK -> hero?.totalRanks() ?: 0
+    QType.SET -> hero?.setCounts()?.values?.maxOrNull() ?: 0
     else -> (counterFor(q.type, q.key) - acc.questBase).toInt().coerceAtLeast(0)
 }.coerceAtMost(q.n)
 
@@ -209,9 +225,10 @@ fun Game.claimQuest() {
     acc.credits += q.credits
     q.items.forEach { (id, n) -> give(id, n) }
     acc.teleports = min(TELEPORT_CAP, acc.teleports + q.teleports)
+    if (q.talentPts > 0) hero?.let { it.talentPtsEarned += q.talentPts }
     acc.questIdx++
     startQuest()
-    toast("Quest complete: ${q.title}! +${q.credits} credits")
+    toast("Quest complete: ${q.title}! +${q.credits} credits" + if (q.talentPts > 0) ", +${q.talentPts} Talent Point" else "")
     sound(Sfx.QUEST)
     dirty = true
 }
@@ -227,6 +244,7 @@ private fun Game.dailyCounter(t: DailyTask): Long = when (t.type) {
     QType.GATHER -> acc.counter("gather:any")
     QType.SMELT -> acc.counter("smelt:any")
     QType.FORGE -> acc.counter("forge:any")
+    QType.CAST -> acc.counter("cast:any")
     else -> 0L
 }
 
@@ -247,8 +265,11 @@ fun Game.refreshDailies() {
     acc.dailies.add(DailyTask(QType.KILL, mob, 40 + reach * 15, 150 * reach))
     acc.dailies.add(DailyTask(QType.GATHER, "any", 25 + reach * 5, 120 * reach))
     acc.dailies.add(
-        if (r.nextBoolean()) DailyTask(QType.FORGE, "any", 3, 100 * reach)
-        else DailyTask(QType.SMELT, "any", 10, 100 * reach),
+        when (r.nextInt(3)) {
+            0 -> DailyTask(QType.FORGE, "any", 3, 100 * reach)
+            1 -> DailyTask(QType.SMELT, "any", 10, 100 * reach)
+            else -> DailyTask(QType.CAST, "any", 25 + reach * 5, 100 * reach)
+        },
     )
     acc.dailies.forEach { it.base = dailyCounter(it) }
 }
@@ -412,6 +433,8 @@ fun Game.mintGear(base: String, roll: Boolean = true, luck: Double = 1.0): Strin
         for (e in pool.take(count)) {
             lines[e.key] = e.value * scale * (0.5 + Random.nextDouble() * 0.5)
         }
+        // rare: +1 rank to every unlocked talent
+        if (slot in RANK_ROLL_SLOTS && Random.nextDouble() < RANK_ROLL_CHANCE * luck) lines["rank"] = 1.0
     }
     val id = "$base#${acc.nextGear++}"
     acc.gear[id] = GearRoll(lines, 0)
@@ -535,7 +558,7 @@ fun Game.devUnlockAll() {
         acc.seenMaps.add(i)
         acc.mapKills[i] = maxOf(acc.mapKills[i], 999)
     }
-    acc.add("hive_sigil", 3)
+    give("hive_sigil", 3)
     dirty = true
 }
 
@@ -567,6 +590,19 @@ fun Game.devFinishQuest() {
 
 fun Game.devTeleports() {
     acc.teleports = TELEPORT_CAP
+    dirty = true
+}
+
+fun Game.devAbilityPts(talent: Int, skill: Int) {
+    val h = hero ?: return
+    h.talentPtsEarned += talent
+    h.skillPtsEarned += skill
+    dirty = true
+}
+
+/** Puts every tome, respec tokens and a few of each supply in the active hero's inventory. */
+fun Game.devTomes() {
+    for (d in ITEMS.values) if (d.type == ItemType.CONSUMABLE && d.id != "med_gel") give(d.id, 3)
     dirty = true
 }
 

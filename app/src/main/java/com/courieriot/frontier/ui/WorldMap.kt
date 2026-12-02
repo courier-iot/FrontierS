@@ -53,6 +53,7 @@ import com.courieriot.frontier.game.TELEPORTS_PER_DAY
 import com.courieriot.frontier.game.TOWN
 import com.courieriot.frontier.game.item
 import com.courieriot.frontier.game.have
+import com.courieriot.frontier.game.invCount
 import com.courieriot.frontier.game.QUEEN_TIERS
 import kotlin.random.Random
 
@@ -270,7 +271,7 @@ private fun MapDetails(vm: GameVM, i: Int) {
                 if (ok) vm.worldMap = false
             }
             if (i == BOSS_MAP) {
-                T("Entering uses a Hive Sigil (${game.have("hive_sigil")} owned).", Pal.Pink, 10.sp)
+                T("Entering uses a Hive Sigil from your inventory (${game.invCount("hive_sigil")} carried).", Pal.Pink, 10.sp)
                 Spacer(Modifier.height(4.dp))
                 T("DIFFICULTY", Pal.Dim, 9.sp, bold = true)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

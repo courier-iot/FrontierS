@@ -206,7 +206,532 @@
       "lvl": 36,
       "bonus": { "dmg": 0.25, "afk": 0.1, "drop": 0.2 },
       "desc": "Dropped by the Hive Queen."
-    }
+    },
+    { "id": "trophy_matriarch", "name": "Matriarch Carapace", "type": "MATERIAL", "value": 400, "color": "#FF9C8B7A", "desc": "Trophy from the Mite Matriarch. Used for set emblems, relics and class weapons." },
+    { "id": "trophy_tyrant", "name": "Tyrant Horn", "type": "MATERIAL", "value": 400, "color": "#FFD8A060", "desc": "Trophy from the Dune Tyrant. Used for set emblems, relics and class weapons." },
+    { "id": "trophy_colossus", "name": "Colossus Core", "type": "MATERIAL", "value": 400, "color": "#FF7DF9FF", "desc": "Trophy from the Crystal Colossus. Used for set emblems, relics and class weapons." },
+    { "id": "trophy_elder", "name": "Elder Spore", "type": "MATERIAL", "value": 400, "color": "#FF3AD8A0", "desc": "Trophy from the Glowcap Elder. Used for set emblems, relics and class weapons." },
+    { "id": "trophy_behemoth", "name": "Behemoth Heart", "type": "MATERIAL", "value": 400, "color": "#FFD0FF5A", "desc": "Trophy from the Spore Behemoth. Used for set emblems, relics and class weapons." },
+    { "id": "trophy_alpha", "name": "Alpha Quill", "type": "MATERIAL", "value": 400, "color": "#FFFF7A5A", "desc": "Trophy from the Thornwing Alpha. Used for set emblems, relics and class weapons." },
+    { "id": "trophy_overseer", "name": "Overseer Eye", "type": "MATERIAL", "value": 400, "color": "#FFC6FF3D", "desc": "Trophy from the Drone Overseer. Used for set emblems, relics and class weapons." },
+    { "id": "trophy_champion", "name": "Champion Crest", "type": "MATERIAL", "value": 400, "color": "#FFFF9A3D", "desc": "Trophy from the Royal Champion. Used for set emblems, relics and class weapons." },
+    { "id": "amber", "name": "Raw Amber", "type": "MATERIAL", "value": 40, "color": "#FFFFB35A", "desc": "Sometimes found while mining copper and iron." },
+    { "id": "opal", "name": "Star Opal", "type": "MATERIAL", "value": 120, "color": "#FFE0E8FF", "desc": "Sometimes found in Prism Clusters." },
+    { "id": "void_pearl", "name": "Void Pearl", "type": "MATERIAL", "value": 300, "color": "#FFD08AFF", "desc": "Sometimes found in Void Veins." },
+    { "id": "set_crater_helm", "name": "Crater Scout Hood", "type": "GEAR", "value": 78, "color": "#FFB08060", "slot": "HELMET", "lvl": 3, "def": 3, "hp": 14, "desc": "Set: Crater Scout.", "set": "crater" },
+    { "id": "set_crater_armor", "name": "Crater Scout Coat", "type": "GEAR", "value": 109, "color": "#FFB08060", "slot": "ARMOR", "lvl": 3, "def": 4, "hp": 25, "desc": "Set: Crater Scout.", "set": "crater" },
+    {
+      "id": "set_crater_emblem",
+      "name": "Crater Scout Emblem",
+      "type": "GEAR",
+      "value": 156,
+      "color": "#FFB08060",
+      "slot": "TRINKET",
+      "lvl": 3,
+      "bonus": { "xp": 0.05 },
+      "desc": "Set: Crater Scout.",
+      "set": "crater"
+    },
+    { "id": "set_dune_helm", "name": "Dune Walker Hood", "type": "GEAR", "value": 104, "color": "#FFD8A060", "slot": "HELMET", "lvl": 6, "def": 4, "hp": 20, "desc": "Set: Dune Walker.", "set": "dune" },
+    { "id": "set_dune_armor", "name": "Dune Walker Coat", "type": "GEAR", "value": 146, "color": "#FFD8A060", "slot": "ARMOR", "lvl": 6, "def": 6, "hp": 35, "desc": "Set: Dune Walker.", "set": "dune" },
+    {
+      "id": "set_dune_emblem",
+      "name": "Dune Walker Emblem",
+      "type": "GEAR",
+      "value": 208,
+      "color": "#FFD8A060",
+      "slot": "TRINKET",
+      "lvl": 6,
+      "bonus": { "move": 0.06 },
+      "desc": "Set: Dune Walker.",
+      "set": "dune"
+    },
+    { "id": "set_crystal_helm", "name": "Crystal Warden Hood", "type": "GEAR", "value": 165, "color": "#FF7DF9FF", "slot": "HELMET", "lvl": 10, "def": 6, "hp": 33, "desc": "Set: Crystal Warden.", "set": "crystal" },
+    { "id": "set_crystal_armor", "name": "Crystal Warden Coat", "type": "GEAR", "value": 231, "color": "#FF7DF9FF", "slot": "ARMOR", "lvl": 10, "def": 9, "hp": 54, "desc": "Set: Crystal Warden.", "set": "crystal" },
+    {
+      "id": "set_crystal_emblem",
+      "name": "Crystal Warden Emblem",
+      "type": "GEAR",
+      "value": 330,
+      "color": "#FF7DF9FF",
+      "slot": "TRINKET",
+      "lvl": 10,
+      "bonus": { "mine": 0.08 },
+      "desc": "Set: Crystal Warden.",
+      "set": "crystal"
+    },
+    { "id": "set_glowcap_helm", "name": "Glowcap Mystic Hood", "type": "GEAR", "value": 305, "color": "#FF3AD8A0", "slot": "HELMET", "lvl": 14, "def": 11, "hp": 57, "desc": "Set: Glowcap Mystic.", "set": "glowcap" },
+    { "id": "set_glowcap_armor", "name": "Glowcap Mystic Coat", "type": "GEAR", "value": 427, "color": "#FF3AD8A0", "slot": "ARMOR", "lvl": 14, "def": 15, "hp": 90, "desc": "Set: Glowcap Mystic.", "set": "glowcap" },
+    {
+      "id": "set_glowcap_emblem",
+      "name": "Glowcap Mystic Emblem",
+      "type": "GEAR",
+      "value": 610,
+      "color": "#FF3AD8A0",
+      "slot": "TRINKET",
+      "lvl": 14,
+      "bonus": { "xp": 0.06 },
+      "desc": "Set: Glowcap Mystic.",
+      "set": "glowcap"
+    },
+    { "id": "set_spore_helm", "name": "Sporeborn Hood", "type": "GEAR", "value": 640, "color": "#FFD0FF5A", "slot": "HELMET", "lvl": 18, "def": 16, "hp": 90, "desc": "Set: Sporeborn.", "set": "spore" },
+    { "id": "set_spore_armor", "name": "Sporeborn Coat", "type": "GEAR", "value": 896, "color": "#FFD0FF5A", "slot": "ARMOR", "lvl": 18, "def": 23, "hp": 140, "desc": "Set: Sporeborn.", "set": "spore" },
+    {
+      "id": "set_spore_emblem",
+      "name": "Sporeborn Emblem",
+      "type": "GEAR",
+      "value": 1280,
+      "color": "#FFD0FF5A",
+      "slot": "TRINKET",
+      "lvl": 18,
+      "bonus": { "harv": 0.08 },
+      "desc": "Set: Sporeborn.",
+      "set": "spore"
+    },
+    { "id": "set_thorn_helm", "name": "Thornguard Hood", "type": "GEAR", "value": 1169, "color": "#FFFF7A5A", "slot": "HELMET", "lvl": 22, "def": 22, "hp": 129, "desc": "Set: Thornguard.", "set": "thorn" },
+    { "id": "set_thorn_armor", "name": "Thornguard Coat", "type": "GEAR", "value": 1637, "color": "#FFFF7A5A", "slot": "ARMOR", "lvl": 22, "def": 31, "hp": 198, "desc": "Set: Thornguard.", "set": "thorn" },
+    {
+      "id": "set_thorn_emblem",
+      "name": "Thornguard Emblem",
+      "type": "GEAR",
+      "value": 2338,
+      "color": "#FFFF7A5A",
+      "slot": "TRINKET",
+      "lvl": 22,
+      "bonus": { "critd": 0.1 },
+      "desc": "Set: Thornguard.",
+      "set": "thorn"
+    },
+    { "id": "set_hive_helm", "name": "Hiveforged Hood", "type": "GEAR", "value": 2083, "color": "#FFC6FF3D", "slot": "HELMET", "lvl": 26, "def": 29, "hp": 175, "desc": "Set: Hiveforged.", "set": "hive" },
+    { "id": "set_hive_armor", "name": "Hiveforged Coat", "type": "GEAR", "value": 2916, "color": "#FFC6FF3D", "slot": "ARMOR", "lvl": 26, "def": 42, "hp": 270, "desc": "Set: Hiveforged.", "set": "hive" },
+    {
+      "id": "set_hive_emblem",
+      "name": "Hiveforged Emblem",
+      "type": "GEAR",
+      "value": 4166,
+      "color": "#FFC6FF3D",
+      "slot": "TRINKET",
+      "lvl": 26,
+      "bonus": { "hp": 0.08 },
+      "desc": "Set: Hiveforged.",
+      "set": "hive"
+    },
+    { "id": "set_royal_helm", "name": "Royal Bastion Hood", "type": "GEAR", "value": 3226, "color": "#FFFF9A3D", "slot": "HELMET", "lvl": 31, "def": 38, "hp": 233, "desc": "Set: Royal Bastion.", "set": "royal" },
+    { "id": "set_royal_armor", "name": "Royal Bastion Coat", "type": "GEAR", "value": 4516, "color": "#FFFF9A3D", "slot": "ARMOR", "lvl": 31, "def": 55, "hp": 360, "desc": "Set: Royal Bastion.", "set": "royal" },
+    {
+      "id": "set_royal_emblem",
+      "name": "Royal Bastion Emblem",
+      "type": "GEAR",
+      "value": 6452,
+      "color": "#FFFF9A3D",
+      "slot": "TRINKET",
+      "lvl": 31,
+      "bonus": { "dmg": 0.08 },
+      "desc": "Set: Royal Bastion.",
+      "set": "royal"
+    },
+    {
+      "id": "queen_helm",
+      "name": "Queen's Diadem",
+      "type": "GEAR",
+      "value": 9000,
+      "color": "#FFFF5BE1",
+      "slot": "HELMET",
+      "lvl": 36,
+      "def": 55,
+      "hp": 339,
+      "bonus": { "dmg": 0.05 },
+      "desc": "Dropped by the Hive Queen. Set: Queen's Regalia.",
+      "set": "queen"
+    },
+    {
+      "id": "queen_mantle",
+      "name": "Queen's Mantle",
+      "type": "GEAR",
+      "value": 11000,
+      "color": "#FFFF5BE1",
+      "slot": "ARMOR",
+      "lvl": 36,
+      "def": 79,
+      "hp": 525,
+      "bonus": { "hp": 0.05 },
+      "desc": "Dropped by the Hive Queen. Set: Queen's Regalia.",
+      "set": "queen"
+    },
+    {
+      "id": "relic_brood",
+      "name": "Brood Relic",
+      "type": "GEAR",
+      "value": 570,
+      "color": "#FF9C8B7A",
+      "slot": "RELIC",
+      "lvl": 3,
+      "bonus": { "hp": 0.1, "regen": 0.001 },
+      "desc": "Relic: a second accessory slot."
+    },
+    {
+      "id": "relic_tyrant",
+      "name": "Tyrant Relic",
+      "type": "GEAR",
+      "value": 930,
+      "color": "#FFD8A060",
+      "slot": "RELIC",
+      "lvl": 7,
+      "bonus": { "dmg": 0.06, "move": 0.05 },
+      "desc": "Relic: a second accessory slot."
+    },
+    {
+      "id": "relic_colossus",
+      "name": "Colossus Relic",
+      "type": "GEAR",
+      "value": 1290,
+      "color": "#FF7DF9FF",
+      "slot": "RELIC",
+      "lvl": 11,
+      "bonus": { "def": 6, "mine": 0.15 },
+      "desc": "Relic: a second accessory slot."
+    },
+    {
+      "id": "relic_elder",
+      "name": "Elder Relic",
+      "type": "GEAR",
+      "value": 1650,
+      "color": "#FF3AD8A0",
+      "slot": "RELIC",
+      "lvl": 15,
+      "bonus": { "xp": 0.1, "harv": 0.15 },
+      "desc": "Relic: a second accessory slot."
+    },
+    {
+      "id": "relic_behemoth",
+      "name": "Behemoth Relic",
+      "type": "GEAR",
+      "value": 2010,
+      "color": "#FFD0FF5A",
+      "slot": "RELIC",
+      "lvl": 19,
+      "bonus": { "hp": 0.15, "afk": 0.05 },
+      "desc": "Relic: a second accessory slot."
+    },
+    {
+      "id": "relic_alpha",
+      "name": "Alpha Relic",
+      "type": "GEAR",
+      "value": 2370,
+      "color": "#FFFF7A5A",
+      "slot": "RELIC",
+      "lvl": 23,
+      "bonus": { "crit": 0.04, "critd": 0.15 },
+      "desc": "Relic: a second accessory slot."
+    },
+    {
+      "id": "relic_overseer",
+      "name": "Overseer Relic",
+      "type": "GEAR",
+      "value": 2730,
+      "color": "#FFC6FF3D",
+      "slot": "RELIC",
+      "lvl": 27,
+      "bonus": { "cdr": 0.06, "skill": 0.1 },
+      "desc": "Relic: a second accessory slot."
+    },
+    {
+      "id": "relic_champion",
+      "name": "Champion Relic",
+      "type": "GEAR",
+      "value": 3270,
+      "color": "#FFFF9A3D",
+      "slot": "RELIC",
+      "lvl": 33,
+      "bonus": { "dmg": 0.12, "drop": 0.1 },
+      "desc": "Relic: a second accessory slot."
+    },
+    {
+      "id": "rust_cleaver",
+      "name": "Rustwind Cleaver",
+      "type": "GEAR",
+      "value": 128,
+      "color": "#FFD8A060",
+      "slot": "WEAPON",
+      "cls": "VANGUARD",
+      "lvl": 6,
+      "atk": 9,
+      "bonus": { "cleave": 0.1 },
+      "desc": "Vanguard weapon. Cleaves through crowds."
+    },
+    {
+      "id": "crystal_greatsword",
+      "name": "Crystal Greatsword",
+      "type": "GEAR",
+      "value": 530,
+      "color": "#FF7DF9FF",
+      "slot": "WEAPON",
+      "cls": "VANGUARD",
+      "lvl": 14,
+      "atk": 25,
+      "bonus": { "cleave": 0.15, "crit": 0.03 },
+      "desc": "Vanguard weapon. Cleaves through crowds."
+    },
+    {
+      "id": "mandible_maul",
+      "name": "Mandible Maul",
+      "type": "GEAR",
+      "value": 4542,
+      "color": "#FFC6FF3D",
+      "slot": "WEAPON",
+      "cls": "VANGUARD",
+      "lvl": 27,
+      "atk": 74,
+      "bonus": { "cleave": 0.2, "dmg": 0.1 },
+      "desc": "Vanguard weapon. Cleaves through crowds."
+    },
+    {
+      "id": "dune_repeater",
+      "name": "Dune Repeater",
+      "type": "GEAR",
+      "value": 128,
+      "color": "#FFD8A060",
+      "slot": "WEAPON",
+      "cls": "GUNSLINGER",
+      "lvl": 6,
+      "atk": 9,
+      "bonus": { "chain": 0.1 },
+      "desc": "Gunslinger weapon. Shots can chain to a second foe."
+    },
+    {
+      "id": "prism_railgun",
+      "name": "Prism Railgun",
+      "type": "GEAR",
+      "value": 530,
+      "color": "#FF7DF9FF",
+      "slot": "WEAPON",
+      "cls": "GUNSLINGER",
+      "lvl": 14,
+      "atk": 25,
+      "bonus": { "chain": 0.15, "critd": 0.2 },
+      "desc": "Gunslinger weapon. Shots can chain to a second foe."
+    },
+    {
+      "id": "acid_spitter",
+      "name": "Acid Spitter",
+      "type": "GEAR",
+      "value": 4542,
+      "color": "#FFC6FF3D",
+      "slot": "WEAPON",
+      "cls": "GUNSLINGER",
+      "lvl": 27,
+      "atk": 74,
+      "bonus": { "chain": 0.25, "dmg": 0.08 },
+      "desc": "Gunslinger weapon. Shots can chain to a second foe."
+    },
+    {
+      "id": "glowcap_staff",
+      "name": "Glowcap Staff",
+      "type": "GEAR",
+      "value": 128,
+      "color": "#FFD8A060",
+      "slot": "WEAPON",
+      "cls": "VOIDMAGE",
+      "lvl": 6,
+      "atk": 9,
+      "bonus": { "echo": 0.08 },
+      "desc": "Void Mage weapon. Blasts can echo for a second hit."
+    },
+    {
+      "id": "starbloom_wand",
+      "name": "Starbloom Wand",
+      "type": "GEAR",
+      "value": 530,
+      "color": "#FF7DF9FF",
+      "slot": "WEAPON",
+      "cls": "VOIDMAGE",
+      "lvl": 14,
+      "atk": 25,
+      "bonus": { "echo": 0.12, "xp": 0.08 },
+      "desc": "Void Mage weapon. Blasts can echo for a second hit."
+    },
+    {
+      "id": "hive_scepter",
+      "name": "Hive Scepter",
+      "type": "GEAR",
+      "value": 4542,
+      "color": "#FFC6FF3D",
+      "slot": "WEAPON",
+      "cls": "VOIDMAGE",
+      "lvl": 27,
+      "atk": 74,
+      "bonus": { "echo": 0.18, "aoe": 0.15 },
+      "desc": "Void Mage weapon. Blasts can echo for a second hit."
+    },
+    {
+      "id": "shard_prism",
+      "name": "Shard Prism",
+      "type": "GEAR",
+      "value": 900,
+      "color": "#FF7DF9FF",
+      "slot": "TRINKET",
+      "lvl": 12,
+      "bonus": { "shard": 0.15, "drop": 0.05 }
+    },
+    {
+      "id": "bounty_ledger",
+      "name": "Bounty Ledger",
+      "type": "GEAR",
+      "value": 1400,
+      "color": "#FFFFD25A",
+      "slot": "TRINKET",
+      "lvl": 16,
+      "bonus": { "credits": 0.2, "drop": 0.05 }
+    },
+    {
+      "id": "tempo_gear",
+      "name": "Tempo Gear",
+      "type": "GEAR",
+      "value": 2600,
+      "color": "#FFC0CCD8",
+      "slot": "TRINKET",
+      "lvl": 24,
+      "bonus": { "cdr": 0.05, "atkspd": 0.05 }
+    },
+    {
+      "id": "void_drill",
+      "name": "Void Drill",
+      "type": "GEAR",
+      "value": 4000,
+      "color": "#FFB57BFF",
+      "slot": "PICK",
+      "lvl": 30,
+      "power": 34,
+      "bonus": { "t#mining": 0.2 },
+      "desc": "Mining tool. Boosts mining talents."
+    },
+    {
+      "id": "star_scythe",
+      "name": "Starbloom Scythe",
+      "type": "GEAR",
+      "value": 4000,
+      "color": "#FFFFE27A",
+      "slot": "SICKLE",
+      "lvl": 30,
+      "power": 34,
+      "bonus": { "t#harvest": 0.2 },
+      "desc": "Harvesting tool. Boosts harvest talents."
+    },
+    {
+      "id": "moss_stew",
+      "name": "Moss Stew",
+      "type": "CONSUMABLE",
+      "value": 20,
+      "color": "#FF8DFF7A",
+      "heal": 0.25,
+      "desc": "Cooked food. Tap USE: heals 25% and gives Max HP +10% for 10 min.",
+      "effect": { "hp": 0.1 },
+      "dur": 600
+    },
+    {
+      "id": "spore_bread",
+      "name": "Spore Bread",
+      "type": "CONSUMABLE",
+      "value": 45,
+      "color": "#FFFFB35A",
+      "heal": 0.3,
+      "desc": "Cooked food. Tap USE: heals 30% and gives Class XP +8.0% for 10 min.",
+      "effect": { "xp": 0.08 },
+      "dur": 600
+    },
+    {
+      "id": "glowcap_skewer",
+      "name": "Glowcap Skewer",
+      "type": "CONSUMABLE",
+      "value": 70,
+      "color": "#FF3AD8A0",
+      "heal": 0.35,
+      "desc": "Cooked food. Tap USE: heals 35% and gives Harvesting power +20%, Mining power +10% for 10 min.",
+      "effect": { "harv": 0.2, "mine": 0.1 },
+      "dur": 600
+    },
+    {
+      "id": "starbloom_tea",
+      "name": "Starbloom Tea",
+      "type": "CONSUMABLE",
+      "value": 110,
+      "color": "#FFFFE27A",
+      "heal": 0.4,
+      "desc": "Cooked food. Tap USE: heals 40% and gives HP regen/s +0.20% for 10 min.",
+      "effect": { "regen": 0.002 },
+      "dur": 600
+    },
+    {
+      "id": "jungle_curry",
+      "name": "Jungle Curry",
+      "type": "CONSUMABLE",
+      "value": 160,
+      "color": "#FFFF7A3D",
+      "heal": 0.5,
+      "desc": "Cooked food. Tap USE: heals 50% and gives Damage +10% for 10 min.",
+      "effect": { "dmg": 0.1 },
+      "dur": 600
+    },
+    {
+      "id": "xp_tonic",
+      "name": "Wisdom Tonic",
+      "type": "CONSUMABLE",
+      "value": 150,
+      "color": "#FFB57BFF",
+      "desc": "Tap USE: Class XP +25% for 15 min.",
+      "effect": { "xp": 0.25 },
+      "dur": 900
+    },
+    {
+      "id": "might_tonic",
+      "name": "Might Tonic",
+      "type": "CONSUMABLE",
+      "value": 150,
+      "color": "#FFFF5A3D",
+      "desc": "Tap USE: Damage +15% for 15 min.",
+      "effect": { "dmg": 0.15 },
+      "dur": 900
+    },
+    {
+      "id": "swift_tonic",
+      "name": "Swift Tonic",
+      "type": "CONSUMABLE",
+      "value": 150,
+      "color": "#FF3DE0FF",
+      "desc": "Tap USE: Attack speed +12%, Move speed +10% for 15 min.",
+      "effect": { "atkspd": 0.12, "move": 0.1 },
+      "dur": 900
+    },
+    {
+      "id": "gather_tonic",
+      "name": "Gatherer's Tonic",
+      "type": "CONSUMABLE",
+      "value": 150,
+      "color": "#FF5AFF8A",
+      "desc": "Tap USE: Mining power +25%, Harvesting power +25% for 15 min.",
+      "effect": { "mine": 0.25, "harv": 0.25 },
+      "dur": 900
+    },
+    {
+      "id": "luck_tonic",
+      "name": "Lucky Tonic",
+      "type": "CONSUMABLE",
+      "value": 200,
+      "color": "#FFFFD25A",
+      "desc": "Tap USE: Drop rate +25%, Shard drop chance +15% for 15 min.",
+      "effect": { "drop": 0.25, "shard": 0.15 },
+      "dur": 900
+    },
+    { "id": "return_beacon", "name": "Return Beacon", "type": "CONSUMABLE", "value": 40, "color": "#FF7DF9FF", "desc": "Tap USE: warp straight back to the Landing Zone.", "use": "beacon" },
+    { "id": "tele_pass", "name": "Teleport Pass", "type": "CONSUMABLE", "value": 500, "color": "#FF3DA0FF", "desc": "Tap USE: +5 teleports.", "use": "telepass" },
+    { "id": "elite_lure", "name": "Elite Lure", "type": "CONSUMABLE", "value": 200, "color": "#FFFFD25A", "desc": "Tap USE on a combat stage: elites appear far more often for 2 min.", "use": "lure" },
+    { "id": "boss_horn", "name": "War Horn", "type": "CONSUMABLE", "value": 600, "color": "#FFFF9A3D", "desc": "Tap USE on a combat stage: summons its mini-boss right away.", "use": "horn" },
+    { "id": "respec_token", "name": "Respec Token", "type": "CONSUMABLE", "value": 800, "color": "#FFFF8AE6", "desc": "Resets your Skills or Talents for free (RESET on the Abilities page).", "use": "respec" },
+    { "id": "tome_vanguard", "name": "Tome of Blades", "type": "CONSUMABLE", "value": 1000, "color": "#FFFF9A3D", "desc": "+1 rank to one Vanguard talent, on top of your points (up to +5 each). Use it from the Abilities page.", "use": "tome:VANGUARD" },
+    { "id": "tome_gunslinger", "name": "Tome of Rounds", "type": "CONSUMABLE", "value": 1000, "color": "#FF3DE0FF", "desc": "+1 rank to one Gunslinger talent, on top of your points (up to +5 each). Use it from the Abilities page.", "use": "tome:GUNSLINGER" },
+    { "id": "tome_voidmage", "name": "Tome of the Void", "type": "CONSUMABLE", "value": 1000, "color": "#FFB57BFF", "desc": "+1 rank to one Void Mage talent, on top of your points (up to +5 each). Use it from the Abilities page.", "use": "tome:VOIDMAGE" },
+    { "id": "tome_trades", "name": "Tome of Trades", "type": "CONSUMABLE", "value": 1000, "color": "#FF5AFF8A", "desc": "+1 rank to one resource talent, on top of your points (up to +5 each). Use it from the Abilities page.", "use": "tome:res" },
+    { "id": "tome_grand", "name": "Grand Tome", "type": "CONSUMABLE", "value": 1000, "color": "#FFFF5BE1", "desc": "+1 rank to one  talent, on top of your points (up to +5 each). Use it from the Abilities page.", "use": "tome:any" }
   ],
   "monsters": [
     {
@@ -223,7 +748,9 @@
       "drops": [
         ["mite_shell", 0.35],
         ["copper_ore", 0.06],
-        ["copper_helmet", 0.004]
+        ["copper_helmet", 0.004],
+        ["set_crater_helm", 0.0015],
+        ["set_crater_armor", 0.001]
       ]
     },
     {
@@ -240,7 +767,9 @@
       "drops": [
         ["slug_gel", 0.35],
         ["moss_puff", 0.05],
-        ["med_gel", 0.03]
+        ["med_gel", 0.03],
+        ["set_crater_helm", 0.0015],
+        ["set_crater_armor", 0.001]
       ]
     },
     {
@@ -258,7 +787,9 @@
       "drops": [
         ["dune_shell", 0.32],
         ["copper_ore", 0.08],
-        ["copper_armor", 0.003]
+        ["copper_armor", 0.003],
+        ["set_dune_helm", 0.0015],
+        ["set_dune_armor", 0.001]
       ]
     },
     {
@@ -276,7 +807,9 @@
       "ai": "DIVER",
       "drops": [
         ["sand_wing", 0.3],
-        ["med_gel", 0.03]
+        ["med_gel", 0.03],
+        ["set_dune_helm", 0.0015],
+        ["set_dune_armor", 0.001]
       ]
     },
     {
@@ -293,7 +826,9 @@
       "drops": [
         ["crystal_leg", 0.3],
         ["iron_ore", 0.07],
-        ["iron_helmet", 0.003]
+        ["iron_helmet", 0.003],
+        ["set_crystal_helm", 0.0015],
+        ["set_crystal_armor", 0.001]
       ]
     },
     {
@@ -312,7 +847,9 @@
       "drops": [
         ["bat_wing", 0.3],
         ["prism_shard", 0.04],
-        ["med_gel", 0.03]
+        ["med_gel", 0.03],
+        ["set_crystal_helm", 0.0015],
+        ["set_crystal_armor", 0.001]
       ]
     },
     {
@@ -331,7 +868,9 @@
       "drops": [
         ["cap_goo", 0.3],
         ["moss_puff", 0.08],
-        ["med_gel", 0.04]
+        ["med_gel", 0.04],
+        ["set_glowcap_helm", 0.0015],
+        ["set_glowcap_armor", 0.001]
       ]
     },
     {
@@ -349,7 +888,9 @@
       "drops": [
         ["gem_scale", 0.28],
         ["prism_shard", 0.06],
-        ["iron_armor", 0.003]
+        ["iron_armor", 0.003],
+        ["set_glowcap_helm", 0.0015],
+        ["set_glowcap_armor", 0.001]
       ]
     },
     {
@@ -368,7 +909,9 @@
       "drops": [
         ["spore_sack", 0.3],
         ["spore_stalk", 0.06],
-        ["med_gel", 0.04]
+        ["med_gel", 0.04],
+        ["set_spore_helm", 0.0015],
+        ["set_spore_armor", 0.001]
       ]
     },
     {
@@ -386,7 +929,9 @@
       "drops": [
         ["lizard_fang", 0.28],
         ["starbloom", 0.03],
-        ["prism_armor", 0.002]
+        ["prism_armor", 0.002],
+        ["set_spore_helm", 0.0015],
+        ["set_spore_armor", 0.001]
       ]
     },
     {
@@ -405,7 +950,9 @@
       "drops": [
         ["thorn_wing", 0.28],
         ["starbloom", 0.03],
-        ["nano_gel", 0.015]
+        ["nano_gel", 0.015],
+        ["set_thorn_helm", 0.0015],
+        ["set_thorn_armor", 0.001]
       ]
     },
     {
@@ -423,7 +970,9 @@
       "drops": [
         ["vine_silk", 0.28],
         ["spore_stalk", 0.05],
-        ["prism_helmet", 0.002]
+        ["prism_helmet", 0.002],
+        ["set_thorn_helm", 0.0015],
+        ["set_thorn_armor", 0.001]
       ]
     },
     {
@@ -442,7 +991,9 @@
       "drops": [
         ["hive_chitin", 0.3],
         ["void_ore", 0.04],
-        ["nano_gel", 0.02]
+        ["nano_gel", 0.02],
+        ["set_hive_helm", 0.0015],
+        ["set_hive_armor", 0.001]
       ]
     },
     {
@@ -460,7 +1011,9 @@
       "drops": [
         ["mandible", 0.25],
         ["hive_chitin", 0.15],
-        ["feral_helmet", 0.002]
+        ["feral_helmet", 0.002],
+        ["set_hive_helm", 0.0015],
+        ["set_hive_armor", 0.001]
       ]
     },
     {
@@ -479,7 +1032,9 @@
       "drops": [
         ["acid_gland", 0.26],
         ["void_ore", 0.05],
-        ["nano_gel", 0.025]
+        ["nano_gel", 0.025],
+        ["set_royal_helm", 0.0015],
+        ["set_royal_armor", 0.001]
       ]
     },
     {
@@ -498,7 +1053,9 @@
       "drops": [
         ["royal_plate", 0.24],
         ["mandible", 0.1],
-        ["feral_armor", 0.002]
+        ["feral_armor", 0.002],
+        ["set_royal_helm", 0.0015],
+        ["set_royal_armor", 0.001]
       ]
     },
     {
@@ -1267,6 +1824,620 @@
         ["iron_bar", 4]
       ],
       "credits": 2500
+    },
+    {
+      "out": "moss_stew",
+      "qty": 2,
+      "cost": [
+        ["moss_puff", 6],
+        ["mite_shell", 4]
+      ],
+      "credits": 15
+    },
+    {
+      "out": "spore_bread",
+      "qty": 2,
+      "cost": [
+        ["spore_stalk", 5],
+        ["moss_puff", 4]
+      ],
+      "credits": 40
+    },
+    {
+      "out": "glowcap_skewer",
+      "qty": 2,
+      "cost": [
+        ["cap_goo", 4],
+        ["spore_stalk", 4]
+      ],
+      "credits": 80
+    },
+    {
+      "out": "starbloom_tea",
+      "qty": 2,
+      "cost": [
+        ["starbloom", 3],
+        ["slug_gel", 6]
+      ],
+      "credits": 120
+    },
+    {
+      "out": "jungle_curry",
+      "qty": 2,
+      "cost": [
+        ["starbloom", 3],
+        ["lizard_fang", 4],
+        ["spore_stalk", 6]
+      ],
+      "credits": 200
+    },
+    {
+      "out": "xp_tonic",
+      "qty": 1,
+      "cost": [
+        ["slug_gel", 10],
+        ["moss_puff", 8],
+        ["spore_stalk", 2]
+      ],
+      "credits": 100
+    },
+    {
+      "out": "might_tonic",
+      "qty": 1,
+      "cost": [
+        ["dune_shell", 10],
+        ["crystal_leg", 4],
+        ["spore_stalk", 2]
+      ],
+      "credits": 100
+    },
+    {
+      "out": "swift_tonic",
+      "qty": 1,
+      "cost": [
+        ["sand_wing", 10],
+        ["bat_wing", 4],
+        ["spore_stalk", 2]
+      ],
+      "credits": 100
+    },
+    {
+      "out": "gather_tonic",
+      "qty": 1,
+      "cost": [
+        ["copper_ore", 15],
+        ["moss_puff", 15],
+        ["spore_stalk", 2]
+      ],
+      "credits": 100
+    },
+    {
+      "out": "luck_tonic",
+      "qty": 1,
+      "cost": [
+        ["gem_scale", 6],
+        ["starbloom", 2],
+        ["amber", 1]
+      ],
+      "credits": 200
+    },
+    {
+      "out": "return_beacon",
+      "qty": 2,
+      "cost": [
+        ["copper_bar", 2],
+        ["crystal_leg", 4]
+      ],
+      "credits": 60
+    },
+    {
+      "out": "elite_lure",
+      "qty": 1,
+      "cost": [
+        ["thorn_wing", 5],
+        ["slug_gel", 10]
+      ],
+      "credits": 300
+    },
+    {
+      "out": "boss_horn",
+      "qty": 1,
+      "cost": [
+        ["mandible", 6],
+        ["royal_plate", 4],
+        ["iron_bar", 2]
+      ],
+      "credits": 800
+    },
+    {
+      "out": "tome_trades",
+      "qty": 1,
+      "cost": [
+        ["amber", 3],
+        ["opal", 2],
+        ["starbloom", 10]
+      ],
+      "credits": 3000
+    },
+    {
+      "out": "set_crater_helm",
+      "qty": 1,
+      "cost": [
+        ["mite_shell", 10],
+        ["slug_gel", 8],
+        ["copper_bar", 3]
+      ],
+      "credits": 180
+    },
+    {
+      "out": "set_crater_armor",
+      "qty": 1,
+      "cost": [
+        ["mite_shell", 16],
+        ["slug_gel", 12],
+        ["copper_bar", 4]
+      ],
+      "credits": 251
+    },
+    {
+      "out": "set_crater_emblem",
+      "qty": 1,
+      "cost": [
+        ["trophy_matriarch", 1],
+        ["mite_shell", 8],
+        ["slug_gel", 8]
+      ],
+      "credits": 360
+    },
+    {
+      "out": "set_dune_helm",
+      "qty": 1,
+      "cost": [
+        ["dune_shell", 10],
+        ["sand_wing", 8],
+        ["copper_bar", 3]
+      ],
+      "credits": 300
+    },
+    {
+      "out": "set_dune_armor",
+      "qty": 1,
+      "cost": [
+        ["dune_shell", 16],
+        ["sand_wing", 12],
+        ["copper_bar", 4]
+      ],
+      "credits": 420
+    },
+    {
+      "out": "set_dune_emblem",
+      "qty": 1,
+      "cost": [
+        ["trophy_tyrant", 1],
+        ["dune_shell", 8],
+        ["sand_wing", 8]
+      ],
+      "credits": 600
+    },
+    {
+      "out": "set_crystal_helm",
+      "qty": 1,
+      "cost": [
+        ["crystal_leg", 10],
+        ["bat_wing", 8],
+        ["iron_bar", 2]
+      ],
+      "credits": 460
+    },
+    {
+      "out": "set_crystal_armor",
+      "qty": 1,
+      "cost": [
+        ["crystal_leg", 16],
+        ["bat_wing", 12],
+        ["iron_bar", 3]
+      ],
+      "credits": 644
+    },
+    {
+      "out": "set_crystal_emblem",
+      "qty": 1,
+      "cost": [
+        ["trophy_colossus", 1],
+        ["crystal_leg", 8],
+        ["bat_wing", 8]
+      ],
+      "credits": 920
+    },
+    {
+      "out": "set_glowcap_helm",
+      "qty": 1,
+      "cost": [
+        ["cap_goo", 10],
+        ["gem_scale", 8],
+        ["iron_bar", 2]
+      ],
+      "credits": 620
+    },
+    {
+      "out": "set_glowcap_armor",
+      "qty": 1,
+      "cost": [
+        ["cap_goo", 16],
+        ["gem_scale", 12],
+        ["iron_bar", 3]
+      ],
+      "credits": 868
+    },
+    {
+      "out": "set_glowcap_emblem",
+      "qty": 1,
+      "cost": [
+        ["trophy_elder", 1],
+        ["cap_goo", 8],
+        ["gem_scale", 8]
+      ],
+      "credits": 1240
+    },
+    {
+      "out": "set_spore_helm",
+      "qty": 1,
+      "cost": [
+        ["spore_sack", 10],
+        ["lizard_fang", 8],
+        ["prism_bar", 2]
+      ],
+      "credits": 780
+    },
+    {
+      "out": "set_spore_armor",
+      "qty": 1,
+      "cost": [
+        ["spore_sack", 16],
+        ["lizard_fang", 12],
+        ["prism_bar", 3]
+      ],
+      "credits": 1092
+    },
+    {
+      "out": "set_spore_emblem",
+      "qty": 1,
+      "cost": [
+        ["trophy_behemoth", 1],
+        ["spore_sack", 8],
+        ["lizard_fang", 8]
+      ],
+      "credits": 1560
+    },
+    {
+      "out": "set_thorn_helm",
+      "qty": 1,
+      "cost": [
+        ["thorn_wing", 10],
+        ["vine_silk", 8],
+        ["prism_bar", 2]
+      ],
+      "credits": 940
+    },
+    {
+      "out": "set_thorn_armor",
+      "qty": 1,
+      "cost": [
+        ["thorn_wing", 16],
+        ["vine_silk", 12],
+        ["prism_bar", 3]
+      ],
+      "credits": 1316
+    },
+    {
+      "out": "set_thorn_emblem",
+      "qty": 1,
+      "cost": [
+        ["trophy_alpha", 1],
+        ["thorn_wing", 8],
+        ["vine_silk", 8]
+      ],
+      "credits": 1880
+    },
+    {
+      "out": "set_hive_helm",
+      "qty": 1,
+      "cost": [
+        ["hive_chitin", 10],
+        ["mandible", 8],
+        ["void_bar", 2]
+      ],
+      "credits": 1100
+    },
+    {
+      "out": "set_hive_armor",
+      "qty": 1,
+      "cost": [
+        ["hive_chitin", 16],
+        ["mandible", 12],
+        ["void_bar", 3]
+      ],
+      "credits": 1540
+    },
+    {
+      "out": "set_hive_emblem",
+      "qty": 1,
+      "cost": [
+        ["trophy_overseer", 1],
+        ["hive_chitin", 8],
+        ["mandible", 8]
+      ],
+      "credits": 2200
+    },
+    {
+      "out": "set_royal_helm",
+      "qty": 1,
+      "cost": [
+        ["acid_gland", 10],
+        ["royal_plate", 8],
+        ["void_bar", 2]
+      ],
+      "credits": 1300
+    },
+    {
+      "out": "set_royal_armor",
+      "qty": 1,
+      "cost": [
+        ["acid_gland", 16],
+        ["royal_plate", 12],
+        ["void_bar", 3]
+      ],
+      "credits": 1819
+    },
+    {
+      "out": "set_royal_emblem",
+      "qty": 1,
+      "cost": [
+        ["trophy_champion", 1],
+        ["acid_gland", 8],
+        ["royal_plate", 8]
+      ],
+      "credits": 2600
+    },
+    {
+      "out": "queen_helm",
+      "qty": 1,
+      "cost": [
+        ["queen_jelly", 3],
+        ["royal_plate", 20],
+        ["void_bar", 4]
+      ],
+      "credits": 12000
+    },
+    {
+      "out": "queen_mantle",
+      "qty": 1,
+      "cost": [
+        ["queen_jelly", 4],
+        ["royal_plate", 25],
+        ["void_bar", 6]
+      ],
+      "credits": 15000
+    },
+    {
+      "out": "relic_brood",
+      "qty": 1,
+      "cost": [
+        ["trophy_matriarch", 1],
+        ["amber", 2],
+        ["mite_shell", 12]
+      ],
+      "credits": 380
+    },
+    {
+      "out": "relic_tyrant",
+      "qty": 1,
+      "cost": [
+        ["trophy_tyrant", 1],
+        ["amber", 2],
+        ["dune_shell", 12]
+      ],
+      "credits": 620
+    },
+    {
+      "out": "relic_colossus",
+      "qty": 1,
+      "cost": [
+        ["trophy_colossus", 1],
+        ["amber", 2],
+        ["crystal_leg", 12]
+      ],
+      "credits": 860
+    },
+    {
+      "out": "relic_elder",
+      "qty": 1,
+      "cost": [
+        ["trophy_elder", 1],
+        ["opal", 2],
+        ["cap_goo", 12]
+      ],
+      "credits": 1100
+    },
+    {
+      "out": "relic_behemoth",
+      "qty": 1,
+      "cost": [
+        ["trophy_behemoth", 1],
+        ["opal", 2],
+        ["spore_sack", 12]
+      ],
+      "credits": 1340
+    },
+    {
+      "out": "relic_alpha",
+      "qty": 1,
+      "cost": [
+        ["trophy_alpha", 1],
+        ["opal", 2],
+        ["thorn_wing", 12]
+      ],
+      "credits": 1580
+    },
+    {
+      "out": "relic_overseer",
+      "qty": 1,
+      "cost": [
+        ["trophy_overseer", 1],
+        ["void_pearl", 2],
+        ["hive_chitin", 12]
+      ],
+      "credits": 1820
+    },
+    {
+      "out": "relic_champion",
+      "qty": 1,
+      "cost": [
+        ["trophy_champion", 1],
+        ["void_pearl", 2],
+        ["acid_gland", 12]
+      ],
+      "credits": 2180
+    },
+    {
+      "out": "rust_cleaver",
+      "qty": 1,
+      "cost": [
+        ["dune_shell", 18],
+        ["copper_bar", 4],
+        ["trophy_tyrant", 1]
+      ],
+      "credits": 630
+    },
+    {
+      "out": "crystal_greatsword",
+      "qty": 1,
+      "cost": [
+        ["crystal_leg", 20],
+        ["iron_bar", 6],
+        ["trophy_colossus", 1]
+      ],
+      "credits": 1270
+    },
+    {
+      "out": "mandible_maul",
+      "qty": 1,
+      "cost": [
+        ["mandible", 20],
+        ["void_bar", 5],
+        ["trophy_overseer", 1]
+      ],
+      "credits": 2310
+    },
+    {
+      "out": "dune_repeater",
+      "qty": 1,
+      "cost": [
+        ["sand_wing", 18],
+        ["copper_bar", 4],
+        ["trophy_tyrant", 1]
+      ],
+      "credits": 630
+    },
+    {
+      "out": "prism_railgun",
+      "qty": 1,
+      "cost": [
+        ["bat_wing", 20],
+        ["prism_bar", 3],
+        ["trophy_colossus", 1]
+      ],
+      "credits": 1270
+    },
+    {
+      "out": "acid_spitter",
+      "qty": 1,
+      "cost": [
+        ["acid_gland", 14],
+        ["void_bar", 5],
+        ["trophy_overseer", 1]
+      ],
+      "credits": 2310
+    },
+    {
+      "out": "glowcap_staff",
+      "qty": 1,
+      "cost": [
+        ["slug_gel", 25],
+        ["copper_bar", 4],
+        ["trophy_tyrant", 1]
+      ],
+      "credits": 630
+    },
+    {
+      "out": "starbloom_wand",
+      "qty": 1,
+      "cost": [
+        ["cap_goo", 18],
+        ["starbloom", 6],
+        ["trophy_colossus", 1]
+      ],
+      "credits": 1270
+    },
+    {
+      "out": "hive_scepter",
+      "qty": 1,
+      "cost": [
+        ["hive_chitin", 20],
+        ["void_bar", 5],
+        ["trophy_overseer", 1]
+      ],
+      "credits": 2310
+    },
+    {
+      "out": "shard_prism",
+      "qty": 1,
+      "cost": [
+        ["crystal_leg", 20],
+        ["opal", 1],
+        ["bat_wing", 10]
+      ],
+      "credits": 900
+    },
+    {
+      "out": "bounty_ledger",
+      "qty": 1,
+      "cost": [
+        ["gem_scale", 15],
+        ["vine_silk", 8],
+        ["amber", 2]
+      ],
+      "credits": 1400
+    },
+    {
+      "out": "tempo_gear",
+      "qty": 1,
+      "cost": [
+        ["hive_chitin", 20],
+        ["iron_bar", 8],
+        ["opal", 1]
+      ],
+      "credits": 2600
+    },
+    {
+      "out": "void_drill",
+      "qty": 1,
+      "cost": [
+        ["void_bar", 6],
+        ["prism_bar", 4],
+        ["void_pearl", 1]
+      ],
+      "credits": 4000
+    },
+    {
+      "out": "star_scythe",
+      "qty": 1,
+      "cost": [
+        ["starbloom", 20],
+        ["prism_bar", 4],
+        ["opal", 1]
+      ],
+      "credits": 4000
     }
   ],
   "shop": [
@@ -1279,10 +2450,17 @@
     { "item": "copper_helmet", "price": 80, "needs": "copper_ore" },
     { "item": "copper_armor", "price": 120, "needs": "copper_ore" },
     { "item": "nano_gel", "price": 90, "needs": "nano_gel" },
-    { "item": "copper_bar", "price": 40, "needs": "copper_bar" }
+    { "item": "copper_bar", "price": 40, "needs": "copper_bar" },
+    { "item": "return_beacon", "price": 120, "needs": null },
+    { "item": "moss_stew", "price": 60, "needs": "moss_stew" },
+    { "item": "xp_tonic", "price": 450, "needs": "xp_tonic" },
+    { "item": "might_tonic", "price": 450, "needs": "might_tonic" },
+    { "item": "gather_tonic", "price": 450, "needs": "gather_tonic" },
+    { "item": "tele_pass", "price": 2000, "needs": null },
+    { "item": "respec_token", "price": 3000, "needs": "respec_token" }
   ],
   "quests": [
-    { "title": "Welcome to Kepler-9", "text": "Head through the right portal and scout the Crater Fields.", "type": "VISIT", "key": "1", "n": 1, "credits": 100, "items": [], "teleports": 0 },
+    { "title": "Welcome to Kepler-9", "text": "Head through the right portal and scout the Crater Fields.", "type": "VISIT", "key": "1", "n": 1, "credits": 100, "items": [], "teleports": 0, "talentPts": 0 },
     {
       "title": "Pest Control",
       "text": "Rock Mites are chewing the landing struts. Defeat 15.",
@@ -1293,15 +2471,68 @@
       "items": [
         ["med_gel", 5]
       ],
-      "teleports": 0
+      "teleports": 0,
+      "talentPts": 0
     },
-    { "title": "Gooey Business", "text": "Bring me 10 Slug Gel for the medics.", "type": "HAVE", "key": "slug_gel", "n": 10, "credits": 200, "items": [], "teleports": 0 },
-    { "title": "Into the Mines", "text": "Take the town's left portal down into the Shallow Mines.", "type": "VISIT", "key": "10", "n": 1, "credits": 200, "items": [], "teleports": 0 },
-    { "title": "Ore Haul", "text": "Mine 20 Copper Ore.", "type": "GATHER", "key": "copper_ore", "n": 20, "credits": 300, "items": [], "teleports": 0 },
-    { "title": "Fire up the Furnace", "text": "Smelt 5 Copper Bars at the Forge's Refinery.", "type": "SMELT", "key": "copper_bar", "n": 5, "credits": 350, "items": [], "teleports": 0 },
-    { "title": "Getting Stronger", "text": "Reach level 10.", "type": "LEVEL", "key": "", "n": 10, "credits": 500, "items": [], "teleports": 5 },
-    { "title": "Rustwind Calling", "text": "Push on into the Rustwind Dunes.", "type": "VISIT", "key": "2", "n": 1, "credits": 400, "items": [], "teleports": 0 },
-    { "title": "Forge Ahead", "text": "Forge any Iron gear.", "type": "FORGE", "key": "iron_", "n": 1, "credits": 700, "items": [], "teleports": 0 },
+    { "title": "Gooey Business", "text": "Bring me 10 Slug Gel for the medics.", "type": "HAVE", "key": "slug_gel", "n": 10, "credits": 200, "items": [], "teleports": 0, "talentPts": 0 },
+    {
+      "title": "Talent Training",
+      "text": "Spend a Talent Point on the Abilities page: reach 2 total talent ranks.",
+      "type": "RANK",
+      "key": "",
+      "n": 2,
+      "credits": 250,
+      "items": [
+        ["respec_token", 1]
+      ],
+      "teleports": 0,
+      "talentPts": 0
+    },
+    { "title": "Into the Mines", "text": "Take the town's left portal down into the Shallow Mines.", "type": "VISIT", "key": "10", "n": 1, "credits": 200, "items": [], "teleports": 0, "talentPts": 0 },
+    { "title": "Ore Haul", "text": "Mine 20 Copper Ore.", "type": "GATHER", "key": "copper_ore", "n": 20, "credits": 300, "items": [], "teleports": 0, "talentPts": 0 },
+    {
+      "title": "Burst of Effort",
+      "text": "Use resource talents (Ore Burst, Bloom Surge…) 5 times while gathering.",
+      "type": "CAST",
+      "key": "res",
+      "n": 5,
+      "credits": 350,
+      "items": [
+        ["gather_tonic", 2]
+      ],
+      "teleports": 0,
+      "talentPts": 0
+    },
+    { "title": "Fire up the Furnace", "text": "Smelt 5 Copper Bars at the Forge's Refinery.", "type": "SMELT", "key": "copper_bar", "n": 5, "credits": 350, "items": [], "teleports": 0, "talentPts": 0 },
+    {
+      "title": "Home Cooking",
+      "text": "Cook a Moss Stew at the Forge (Supplies).",
+      "type": "FORGE",
+      "key": "moss_stew",
+      "n": 1,
+      "credits": 300,
+      "items": [
+        ["moss_stew", 3]
+      ],
+      "teleports": 0,
+      "talentPts": 0
+    },
+    { "title": "Getting Stronger", "text": "Reach level 10.", "type": "LEVEL", "key": "", "n": 10, "credits": 500, "items": [], "teleports": 5, "talentPts": 0 },
+    { "title": "Rustwind Calling", "text": "Push on into the Rustwind Dunes.", "type": "VISIT", "key": "2", "n": 1, "credits": 400, "items": [], "teleports": 0, "talentPts": 0 },
+    { "title": "Forge Ahead", "text": "Forge any Iron gear.", "type": "FORGE", "key": "iron_", "n": 1, "credits": 700, "items": [], "teleports": 0, "talentPts": 0 },
+    {
+      "title": "Dressed for Success",
+      "text": "Wear 2 pieces of the same gear set.",
+      "type": "SET",
+      "key": "",
+      "n": 2,
+      "credits": 800,
+      "items": [
+        ["respec_token", 1]
+      ],
+      "teleports": 0,
+      "talentPts": 1
+    },
     {
       "title": "Crystal Clear",
       "text": "Defeat 50 Crystal Crawlers.",
@@ -1312,9 +2543,10 @@
       "items": [
         ["med_gel", 10]
       ],
-      "teleports": 0
+      "teleports": 0,
+      "talentPts": 0
     },
-    { "title": "Deep Down", "text": "Reach Mining level 10 to open the Deep Mines.", "type": "SKILL_LVL", "key": "MINING", "n": 10, "credits": 1000, "items": [], "teleports": 0 },
+    { "title": "Deep Down", "text": "Reach Mining level 10 to open the Deep Mines.", "type": "SKILL_LVL", "key": "MINING", "n": 10, "credits": 1000, "items": [], "teleports": 0, "talentPts": 0 },
     {
       "title": "Grotto Glow",
       "text": "Find the Glowcap Grotto.",
@@ -1325,12 +2557,52 @@
       "items": [
         ["nano_gel", 3]
       ],
-      "teleports": 0
+      "teleports": 0,
+      "talentPts": 0
     },
-    { "title": "Veteran", "text": "Reach level 20.", "type": "LEVEL", "key": "", "n": 20, "credits": 2000, "items": [], "teleports": 10 },
-    { "title": "Jungle Fever", "text": "Defeat 100 Fang Lizards.", "type": "KILL", "key": "fang_lizard", "n": 100, "credits": 3000, "items": [], "teleports": 0 },
-    { "title": "Advancement", "text": "Reach level 30 and choose a subclass.", "type": "ADVANCE", "key": "", "n": 1, "credits": 5000, "items": [], "teleports": 10 },
-    { "title": "The Sigil", "text": "Forge a Hive Sigil.", "type": "FORGE", "key": "hive_sigil", "n": 1, "credits": 5000, "items": [], "teleports": 0 },
+    {
+      "title": "Mini Menace",
+      "text": "Defeat any mini-boss.",
+      "type": "KILL",
+      "key": "mini",
+      "n": 1,
+      "credits": 1500,
+      "items": [
+        ["tome_grand", 1]
+      ],
+      "teleports": 0,
+      "talentPts": 0
+    },
+    { "title": "Veteran", "text": "Reach level 20.", "type": "LEVEL", "key": "", "n": 20, "credits": 2000, "items": [], "teleports": 10, "talentPts": 0 },
+    {
+      "title": "Studied",
+      "text": "Reach 10 total talent ranks.",
+      "type": "RANK",
+      "key": "",
+      "n": 10,
+      "credits": 2500,
+      "items": [
+        ["respec_token", 1]
+      ],
+      "teleports": 0,
+      "talentPts": 1
+    },
+    { "title": "Jungle Fever", "text": "Defeat 100 Fang Lizards.", "type": "KILL", "key": "fang_lizard", "n": 100, "credits": 3000, "items": [], "teleports": 0, "talentPts": 0 },
+    {
+      "title": "Full Regalia",
+      "text": "Wear all 3 pieces of one gear set.",
+      "type": "SET",
+      "key": "",
+      "n": 3,
+      "credits": 4000,
+      "items": [
+        ["luck_tonic", 2]
+      ],
+      "teleports": 0,
+      "talentPts": 1
+    },
+    { "title": "Advancement", "text": "Reach level 30 and choose a subclass.", "type": "ADVANCE", "key": "", "n": 1, "credits": 5000, "items": [], "teleports": 10, "talentPts": 0 },
+    { "title": "The Sigil", "text": "Forge a Hive Sigil.", "type": "FORGE", "key": "hive_sigil", "n": 1, "credits": 5000, "items": [], "teleports": 0, "talentPts": 0 },
     {
       "title": "Long Live the Queen",
       "text": "Defeat the Hive Queen.",
@@ -1339,29 +2611,31 @@
       "n": 1,
       "credits": 10000,
       "items": [
-        ["queen_jelly", 2]
+        ["queen_jelly", 2],
+        ["tome_grand", 1]
       ],
-      "teleports": 0
+      "teleports": 0,
+      "talentPts": 0
     }
   ],
   "shards": [
-    { "monster": "rock_mite", "bonus": "hp", "per": 0.02, "desc": "Max HP" },
-    { "monster": "glow_slug", "bonus": "xp", "per": 0.02, "desc": "Class XP" },
-    { "monster": "dune_skitter", "bonus": "move", "per": 0.02, "desc": "Move speed" },
-    { "monster": "sand_bat", "bonus": "drop", "per": 0.02, "desc": "Drop rate" },
-    { "monster": "crystal_crawler", "bonus": "mine", "per": 0.04, "desc": "Mining power" },
-    { "monster": "shard_bat", "bonus": "crit", "per": 0.005, "desc": "Crit chance" },
-    { "monster": "cap_slug", "bonus": "harv", "per": 0.04, "desc": "Harvesting power" },
-    { "monster": "gem_lizard", "bonus": "credits", "per": 0.03, "desc": "Credits from monsters" },
-    { "monster": "spore_shambler", "bonus": "afk", "per": 0.01, "desc": "AFK gain rate" },
-    { "monster": "fang_lizard", "bonus": "dmg", "per": 0.02, "desc": "Damage" },
-    { "monster": "thorn_bat", "bonus": "critd", "per": 0.04, "desc": "Crit damage" },
-    { "monster": "vine_crawler", "bonus": "regen", "per": 8.0E-4, "desc": "HP regen per second" },
-    { "monster": "hive_drone", "bonus": "atkspd", "per": 0.015, "desc": "Attack speed" },
-    { "monster": "hive_warrior", "bonus": "def", "per": 3, "desc": "Defense" },
-    { "monster": "hive_spitter", "bonus": "skill", "per": 0.03, "desc": "Skill damage" },
-    { "monster": "royal_guard", "bonus": "smith", "per": 0.01, "desc": "Bonus forge chance" },
-    { "monster": "hive_queen", "bonus": "dmg", "per": 0.05, "desc": "Damage" }
+    { "monster": "rock_mite", "bonus": "hp", "per": 0.02, "desc": "Max HP", "link": "mining" },
+    { "monster": "glow_slug", "bonus": "xp", "per": 0.02, "desc": "Class XP", "link": "harvest" },
+    { "monster": "dune_skitter", "bonus": "move", "per": 0.02, "desc": "Move speed", "link": "line" },
+    { "monster": "sand_bat", "bonus": "drop", "per": 0.02, "desc": "Drop rate", "link": "barrage" },
+    { "monster": "crystal_crawler", "bonus": "mine", "per": 0.04, "desc": "Mining power", "link": "strike" },
+    { "monster": "shard_bat", "bonus": "crit", "per": 0.005, "desc": "Crit chance", "link": "multi" },
+    { "monster": "cap_slug", "bonus": "harv", "per": 0.04, "desc": "Harvesting power", "link": "area" },
+    { "monster": "gem_lizard", "bonus": "credits", "per": 0.03, "desc": "Credits from monsters", "link": "smith" },
+    { "monster": "spore_shambler", "bonus": "afk", "per": 0.01, "desc": "AFK gain rate", "link": "buff" },
+    { "monster": "fang_lizard", "bonus": "dmg", "per": 0.02, "desc": "Damage", "link": "strike" },
+    { "monster": "thorn_bat", "bonus": "critd", "per": 0.04, "desc": "Crit damage", "link": "multi" },
+    { "monster": "vine_crawler", "bonus": "regen", "per": 8.0E-4, "desc": "HP regen per second", "link": "harvest" },
+    { "monster": "hive_drone", "bonus": "atkspd", "per": 0.015, "desc": "Attack speed", "link": "barrage" },
+    { "monster": "hive_warrior", "bonus": "def", "per": 3, "desc": "Defense", "link": "area" },
+    { "monster": "hive_spitter", "bonus": "skill", "per": 0.03, "desc": "Skill damage", "link": "line" },
+    { "monster": "royal_guard", "bonus": "smith", "per": 0.01, "desc": "Bonus forge chance", "link": "mining" },
+    { "monster": "hive_queen", "bonus": "dmg", "per": 0.05, "desc": "Damage", "link": "all" }
   ],
   "refines": [
     { "bar": "copper_bar", "ore": "copper_ore", "oreQty": 3, "secs": 15, "smithXp": 3, "lvl": 1 },

@@ -50,6 +50,8 @@ import androidx.compose.ui.unit.sp
 import com.courieriot.frontier.GameVM
 import com.courieriot.frontier.Screen
 import com.courieriot.frontier.game.devCredits
+import com.courieriot.frontier.game.devAbilityPts
+import com.courieriot.frontier.game.devTomes
 import com.courieriot.frontier.game.devFinishQuest
 import com.courieriot.frontier.game.devGiveAll
 import com.courieriot.frontier.game.devLevels
@@ -488,6 +490,7 @@ private fun DevTools(vm: GameVM) {
         listOf(dev("ALL ITEMS") { devGiveAll(50) }, dev("UNLOCK MAPS") { devUnlockAll() }, dev("+50 SHARDS") { devShards() }),
         listOf(dev("SKIP 1 HOUR") { devSkipHours(1.0) }, dev("SKIP 8 HOURS") { devSkipHours(8.0) }, dev("MAX TELEPORTS") { devTeleports() }),
         listOf(dev("FINISH QUEST") { devFinishQuest() }, dev("SPAWN MINI-BOSS") { devSpawnMini() }, dev("EXPORT CONTENT") { }),
+        listOf(dev("+5 TALENT PTS") { devAbilityPts(5, 0) }, dev("+20 SKILL PTS") { devAbilityPts(0, 20) }, dev("TOMES & TOKENS") { devTomes() }),
     )
     for (r in rows) {
         Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {

@@ -40,11 +40,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 enum class Tab(val label: String) {
-    GEAR("GEAR"), STATS("STATS"), TALENTS("TALENTS"), SKILLS("SKILLS"), FORGE("FORGE"), SHOP("TRADER"),
+    GEAR("GEAR"), STATS("STATS"), ABILITIES("ABILITIES"), FORGE("FORGE"), SHOP("TRADER"),
     QUESTS("QUESTS"), CODEX("SHARDS"), MAP("MAP"), CREW("CREW")
 }
 
 enum class Screen { TITLE, GAME }
+
+/** Menus that only open by walking up to their building in the Landing Zone. */
+val TOWN_ONLY = setOf(Tab.FORGE, Tab.SHOP)
 
 const val CONTENT_FILE = "frontier-content.json"
 
@@ -353,6 +356,8 @@ class GameVM(app: Application) : AndroidViewModel(app) {
             m.cave -> 2
             else -> 1
         }
+        // the Forge and Trader are buildings: their menus close once you leave town
+        if (panel in TOWN_ONLY && !game.world.map.town) panel = null
         game.openStation?.let {
             game.openStation = null
             when (it) {
@@ -413,6 +418,10 @@ class GameVM(app: Application) : AndroidViewModel(app) {
         audio.play(Sfx.UI)
         if (t == Tab.MAP) {
             worldMap = true
+            return
+        }
+        if (t in TOWN_ONLY && !game.world.map.town) {
+            game.toast("Visit the ${if (t == Tab.FORGE) "Forge" else "Trader"} in the Landing Zone")
             return
         }
         if (t == Tab.GEAR) gearChest = false

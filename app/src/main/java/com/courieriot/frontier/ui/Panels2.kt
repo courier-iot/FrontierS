@@ -101,6 +101,7 @@ fun QuestsPanel(vm: GameVM) {
                             add("⬡ ${q.credits}")
                             q.items.forEach { (id, n) -> add("${n}x ${itemDef(id)?.name}") }
                             if (q.teleports > 0) add("◈ ${q.teleports} teleports")
+                            if (q.talentPts > 0) add("✦ ${q.talentPts} Talent Point")
                         }.joinToString(" · ")
                         T("Reward: $rewards", Pal.Dim, 10.sp)
                         if (q.type == QType.HAVE) T("Items are handed over when you claim.", Pal.Dim, 10.sp)
@@ -170,6 +171,7 @@ private fun DailyRow(vm: GameVM, i: Int, t: DailyTask) {
         QType.GATHER -> "Gather ${t.n} resources"
         QType.FORGE -> "Forge ${t.n} items"
         QType.SMELT -> "Smelt ${t.n} bars"
+        QType.CAST -> "Use talents ${t.n} times"
         else -> "Task"
     }
     Card(border = if (t.claimed) Pal.Green.copy(alpha = 0.5f) else Pal.Line) {
@@ -229,6 +231,12 @@ fun CodexPanel(vm: GameVM) {
                         if (def != null && known) {
                             val per = if (def.bonus == "def") "+${fmt(def.per)}" else "+" + String.format("%.1f%%", def.per * 100)
                             T("${def.desc} $per per tier · now ${if (tier == 0) "inactive" else "x$tier"}", if (tier > 0) Pal.Text else Pal.Dim, 10.sp)
+                            if (def.link.isNotEmpty()) {
+                                T(
+                                    "Link: +${(com.courieriot.frontier.game.SHARD_LINK_PER * 100).toInt()}% ${com.courieriot.frontier.game.TAG_NAMES[def.link] ?: def.link} talent power per tier",
+                                    if (tier > 0) Pal.Violet else Pal.Dim, 10.sp,
+                                )
+                            }
                             val next = SHARD_TIERS.firstOrNull { it > n }
                             if (next != null) Bar(n.toFloat() / next, col, Modifier.fillMaxWidth().padding(top = 3.dp), 4.dp)
                         }
@@ -264,54 +272,6 @@ private fun ShardGem(c: Color, tier: Int) {
         drawLine(Color.White.copy(alpha = 0.6f), Offset(w * 0.5f, h * 0.1f), Offset(w * 0.3f, h * 0.4f), 2f)
         for (i in 0 until tier) {
             drawCircle(Color(0xFFFFD25A), 2.5f, Offset(w * (0.2f + i * 0.2f), h * 0.98f))
-        }
-    }
-}
-
-// =====================================================================
-//  SKILLS (hotbar overview)
-// =====================================================================
-
-@Composable
-fun SkillsPanel(vm: GameVM) {
-    live(vm)
-    val h = vm.game.hero ?: return
-    val mine = skillsFor(h)
-    val locked = ACTIVE_SKILLS.filter { it.sub != null && it.sub.cls == h.cls && h.sub == null }
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 10.dp)) {
-        item {
-            T(
-                "Tap skills on the hotbar to cast them. With AUTO on, ready skills fire by themselves (turn that off in Settings).",
-                Pal.Dim, 11.sp, modifier = Modifier.padding(vertical = 6.dp),
-            )
-        }
-        items(mine, key = { it.id }) { s -> SkillRow(vm, s, h.lvl >= s.lvl) }
-        if (locked.isNotEmpty()) {
-            item { T("SUBCLASS SKILLS · unlock at Lv 30", Pal.Dim, 11.sp, bold = true, modifier = Modifier.padding(top = 8.dp, bottom = 3.dp)) }
-            items(locked, key = { it.id }) { s -> SkillRow(vm, s, false) }
-        }
-        item { Spacer(Modifier.height(12.dp)) }
-    }
-}
-
-@Composable
-private fun SkillRow(vm: GameVM, s: ActiveSkill, unlocked: Boolean) {
-    live(vm)
-    val d = vm.game.world.derived
-    val c = Color(s.color)
-    Card(border = if (unlocked) c.copy(alpha = 0.6f) else Pal.Line) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(40.dp).clip(CircleShape).background(if (unlocked) c.copy(alpha = 0.25f) else Pal.Panel2).border(2.dp, if (unlocked) c else Pal.Line, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) { T(s.glyph, if (unlocked) c else Pal.Dim, 13.sp, bold = true) }
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                T(s.name + (s.sub?.let { "  ·  ${it.title}" } ?: ""), if (unlocked) Pal.Text else Pal.Dim, 13.sp, bold = true)
-                T(s.desc, Pal.Dim, 10.sp)
-                val cd = s.cd * (1f - (d?.cdr?.toFloat() ?: 0f))
-                T(if (unlocked) "Cooldown ${String.format("%.1f", cd)}s" else "Unlocks at Lv ${s.lvl}", if (unlocked) Pal.Cyan else Pal.Red, 10.sp)
-            }
         }
     }
 }
@@ -421,7 +381,7 @@ fun AdvanceDialog(vm: GameVM) {
         title = { T("CHOOSE YOUR PATH", Pal.Gold, 15.sp, bold = true) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                T("This choice is permanent for ${h.name}. You get 3 talent points, a new talent tab and a new skill.", Pal.Dim, 11.sp)
+                T("This choice is permanent for ${h.name}. You get 3 Skill Points, 1 Talent Point, a new passive Skill tab and a new subclass Talent.", Pal.Dim, 11.sp)
                 Spacer(Modifier.height(8.dp))
                 for (s in subs) {
                     val c = Color(s.color)
