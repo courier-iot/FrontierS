@@ -23,6 +23,24 @@ object Save {
         o.put("monsterKills", JSONObject().also { j -> a.monsterKills.forEach { (k, v) -> j.put(k, v) } })
         o.put("teleports", a.teleports)
         o.put("teleAnchor", a.teleAnchor)
+        o.put("upgrades", JSONObject().also { j -> a.upgrades.forEach { (k, v) -> j.put(k, v) } })
+        o.put("autoSell", JSONArray().also { arr -> a.autoSell.forEach { arr.put(it) } })
+        o.put("counters", JSONObject().also { j -> a.counters.forEach { (k, v) -> j.put(k, v) } })
+        o.put("shards", JSONObject().also { j -> a.shards.forEach { (k, v) -> j.put(k, v) } })
+        o.put("questIdx", a.questIdx)
+        o.put("questBase", a.questBase)
+        o.put("dailyDay", a.dailyDay)
+        o.put("dailyBonus", a.dailyBonusClaimed)
+        o.put("dailies", JSONArray().also { arr ->
+            a.dailies.forEach { t ->
+                arr.put(JSONObject().put("type", t.type.name).put("key", t.key).put("n", t.n).put("cr", t.credits).put("base", t.base).put("claimed", t.claimed))
+            }
+        })
+        o.put("loginDay", a.loginDay)
+        o.put("loginStreak", a.loginStreak)
+        o.put("furnaces", JSONArray().also { arr ->
+            a.furnaces.forEach { f -> arr.put(JSONObject().put("bar", f.bar ?: "").put("q", f.queued).put("t", f.started)) }
+        })
         val hs = JSONArray()
         for (h in a.heroes) {
             val j = JSONObject()
@@ -44,11 +62,20 @@ object Save {
             j.put("activity", h.activity.name)
             j.put("nodeIdx", h.nodeIdx)
             j.put("afkSince", h.afkSince)
+            j.put("sub", h.sub?.name ?: "")
+            j.put("inv", JSONObject().also { inv -> h.inv.forEach { (k, v) -> inv.put(k, v) } })
             hs.put(j)
         }
         o.put("heroes", hs)
         return o.toString()
     }
+
+    /** Quick sanity check used by the save health check and imports. */
+    fun isValid(s: String): Boolean = decode(s)?.let { it.heroes.isNotEmpty() } ?: false
+
+    /** Short description of a save for slot lists: names, account level. */
+    fun summary(a: Account): String =
+        a.heroes.joinToString(", ") { "${it.name} Lv ${it.lvl}" } + " · Account Lv ${a.accountLevel}"
 
     fun decode(s: String): Account? = try {
         val o = JSONObject(s)
@@ -77,6 +104,29 @@ object Save {
         o.optJSONObject("monsterKills")?.let { j -> j.keys().forEach { k -> a.monsterKills[k] = j.optInt(k, 0) } }
         a.teleports = o.optInt("teleports", TELEPORTS_PER_DAY)
         a.teleAnchor = o.optLong("teleAnchor", System.currentTimeMillis())
+        o.optJSONObject("upgrades")?.let { j -> j.keys().forEach { k -> a.upgrades[k] = j.optInt(k, 0) } }
+        o.optJSONArray("autoSell")?.let { arr -> for (i in 0 until arr.length()) a.autoSell.add(arr.optString(i)) }
+        o.optJSONObject("counters")?.let { j -> j.keys().forEach { k -> a.counters[k] = j.optLong(k, 0L) } }
+        o.optJSONObject("shards")?.let { j -> j.keys().forEach { k -> a.shards[k] = j.optInt(k, 0) } }
+        a.questIdx = o.optInt("questIdx", 0)
+        a.questBase = o.optLong("questBase", 0L)
+        a.dailyDay = o.optLong("dailyDay", -1L)
+        a.dailyBonusClaimed = o.optBoolean("dailyBonus", false)
+        o.optJSONArray("dailies")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val t = arr.optJSONObject(i) ?: continue
+                val type = runCatching { QType.valueOf(t.optString("type")) }.getOrNull() ?: continue
+                a.dailies.add(DailyTask(type, t.optString("key"), t.optInt("n", 1), t.optInt("cr", 0), t.optLong("base", 0L), t.optBoolean("claimed", false)))
+            }
+        }
+        a.loginDay = o.optLong("loginDay", -1L)
+        a.loginStreak = o.optInt("loginStreak", 0)
+        o.optJSONArray("furnaces")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val f = arr.optJSONObject(i) ?: continue
+                a.furnaces.add(Furnace(f.optString("bar").ifEmpty { null }, f.optInt("q", 0), f.optLong("t", 0L)))
+            }
+        }
         // older saves: everything already in cargo counts as discovered
         a.seenItems.addAll(a.cargo.keys)
         val hs = o.optJSONArray("heroes") ?: JSONArray()
@@ -111,7 +161,10 @@ object Save {
             h.activity = runCatching { Activity.valueOf(j.getString("activity")) }.getOrDefault(Activity.IDLE)
             h.nodeIdx = j.optInt("nodeIdx", -1)
             h.afkSince = j.optLong("afkSince", System.currentTimeMillis())
+            h.sub = runCatching { Sub.valueOf(j.optString("sub")) }.getOrNull()
+            j.optJSONObject("inv")?.let { inv -> inv.keys().forEach { k -> if (ITEMS.containsKey(k)) h.inv[k] = inv.optInt(k, 0) } }
             a.seenItems.addAll(h.equip.values)
+            a.seenItems.addAll(h.inv.keys)
             a.seenMaps.add(h.map)
             a.heroes.add(h)
         }

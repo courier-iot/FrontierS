@@ -10,7 +10,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.ViewModelProvider
 import com.courieriot.frontier.ui.FrontierTheme
-import com.courieriot.frontier.ui.GameScreen
+import com.courieriot.frontier.ui.AppRoot
 
 class MainActivity : ComponentActivity() {
     private lateinit var vm: GameVM
@@ -23,7 +23,7 @@ class MainActivity : ComponentActivity() {
         vm = ViewModelProvider(this)[GameVM::class.java]
         setContent {
             FrontierTheme {
-                GameScreen(vm)
+                AppRoot(vm)
             }
         }
     }

@@ -1,7 +1,15 @@
 package com.courieriot.frontier.game
 
+/** Account-wide bonuses (monster shards) shared by every hero. */
+object Boosts {
+    var account: Map<String, Double> = emptyMap()
+}
+
 class Hero(var name: String, val cls: Cls) {
     var lvl = 1
+    var sub: Sub? = null
+    /** Personal inventory (distinct item kinds limited by slots). */
+    val inv = LinkedHashMap<String, Int>()
     var xp = 0.0
     val stats = intArrayOf(5, 5, 5, 5)
     var statPts = 0
@@ -32,6 +40,8 @@ class Hero(var name: String, val cls: Cls) {
             if (t.eff == key) b += t.per * lv
         }
         for (g in gear()) b += g.bonus[key] ?: 0.0
+        sub?.passive?.get(key)?.let { b += it }
+        Boosts.account[key]?.let { b += it }
         return b
     }
 
@@ -60,6 +70,10 @@ class Hero(var name: String, val cls: Cls) {
             aoe = (cls.aoe * (1.0 + bonus("aoe"))).toFloat(),
             cleave = bonus("cleave").coerceAtMost(0.75),
             regen = 0.004 + bonus("regen"),
+            skillMult = 1.0 + bonus("skill"),
+            cdr = bonus("cdr").coerceAtMost(0.5),
+            creditMult = 1.0 + bonus("credits"),
+            shardMult = 1.0 + bonus("shard"),
         )
     }
 
@@ -119,6 +133,10 @@ data class Derived(
     val aoe: Float,
     val cleave: Double,
     val regen: Double,
+    val skillMult: Double,
+    val cdr: Double,
+    val creditMult: Double,
+    val shardMult: Double,
 ) {
     val avgHit: Double get() = dmg * (1.0 + crit * (critDmg - 1.0))
     val dps: Double get() = avgHit / atkInterval
@@ -147,6 +165,27 @@ class Account {
     // teleports
     var teleports = TELEPORTS_PER_DAY
     var teleAnchor = System.currentTimeMillis()
+
+    // progression systems
+    val upgrades = HashMap<String, Int>()
+    val autoSell = HashSet<String>()
+    /** Lifetime counters: "kill:<id>", "gather:<item>", "smelt:<bar>", "forge:<item>". */
+    val counters = HashMap<String, Long>()
+    val shards = HashMap<String, Int>()
+    var questIdx = 0
+    var questBase = 0L
+    val dailies = ArrayList<DailyTask>()
+    var dailyDay = -1L
+    var dailyBonusClaimed = false
+    var loginDay = -1L
+    var loginStreak = 0
+    val furnaces = ArrayList<Furnace>()
+
+    fun up(id: String): Int = upgrades[id] ?: 0
+    fun counter(key: String): Long = counters[key] ?: 0L
+    fun bump(key: String, n: Long = 1) {
+        if (n > 0) counters[key] = counter(key) + n
+    }
 
     val accountLevel: Int get() = heroes.sumOf { it.lvl }
     val slotsUnlocked: Int get() = SLOT_UNLOCK.count { accountLevel >= it }.coerceAtMost(MAX_HEROES)
@@ -183,3 +222,6 @@ class Account {
         return true
     }
 }
+
+/** One refinery furnace: smelts [queued] bars of [bar], one every [RefineDef.secs]. */
+class Furnace(var bar: String? = null, var queued: Int = 0, var started: Long = 0L)

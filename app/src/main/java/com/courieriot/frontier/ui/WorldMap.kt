@@ -52,6 +52,7 @@ import com.courieriot.frontier.game.TELEPORT_CAP
 import com.courieriot.frontier.game.TELEPORTS_PER_DAY
 import com.courieriot.frontier.game.TOWN
 import com.courieriot.frontier.game.item
+import com.courieriot.frontier.game.have
 import kotlin.random.Random
 
 /** Maps you've been to, plus "???" silhouettes for maps one portal away. */
@@ -267,7 +268,7 @@ private fun MapDetails(vm: GameVM, i: Int) {
                 vm.act { ok = teleport(i) }
                 if (ok) vm.worldMap = false
             }
-            if (i == BOSS_MAP) T("Entering uses a Hive Sigil (${acc.count("hive_sigil")} owned).", Pal.Pink, 10.sp)
+            if (i == BOSS_MAP) T("Entering uses a Hive Sigil (${game.have("hive_sigil")} owned).", Pal.Pink, 10.sp)
             if (i == TOWN) T("Teleports to the Landing Zone are always free.", Pal.Dim, 10.sp)
         }
     }

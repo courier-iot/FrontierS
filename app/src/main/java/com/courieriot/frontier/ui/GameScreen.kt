@@ -1,8 +1,10 @@
 package com.courieriot.frontier.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,8 +19,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -36,6 +38,8 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -45,8 +49,15 @@ import com.courieriot.frontier.Tab
 import com.courieriot.frontier.game.Cls
 import com.courieriot.frontier.game.MAPS
 import com.courieriot.frontier.game.MAX_HEROES
+import com.courieriot.frontier.game.flareActive
+import com.courieriot.frontier.game.canAdvance
+import com.courieriot.frontier.game.questDone
+import com.courieriot.frontier.game.dailyProgress
+import com.courieriot.frontier.game.flareMinutes
 import com.courieriot.frontier.game.fmt
 import com.courieriot.frontier.game.item
+import com.courieriot.frontier.game.roman
+import com.courieriot.frontier.game.skillsFor
 import com.courieriot.frontier.game.xpToLevel
 import kotlinx.coroutines.isActive
 
@@ -67,6 +78,7 @@ fun GameScreen(vm: GameVM) {
             }
         }
     }
+    val left = vm.settings.menuLeft
     Box(
         Modifier
             .fillMaxSize()
@@ -79,13 +91,17 @@ fun GameScreen(vm: GameVM) {
                 .displayCutoutPadding()
                 .padding(8.dp),
         ) {
-            Hud(vm, Modifier.align(Alignment.TopStart))
-            TopRight(vm, Modifier.align(Alignment.TopEnd))
-            MapBadge(vm, Modifier.align(Alignment.BottomStart))
-            MenuBar(vm, Modifier.align(Alignment.BottomEnd))
+            Hud(vm, Modifier.align(if (left) Alignment.TopEnd else Alignment.TopStart))
+            TopButtons(vm, Modifier.align(if (left) Alignment.TopStart else Alignment.TopEnd))
+            Column(Modifier.align(if (left) Alignment.BottomEnd else Alignment.BottomStart), horizontalAlignment = if (left) Alignment.End else Alignment.Start) {
+                LootLog(vm)
+                MapBadge(vm)
+            }
+            Hotbar(vm, Modifier.align(Alignment.BottomCenter).padding(bottom = 56.dp))
+            MenuBar(vm, Modifier.align(if (left) Alignment.BottomStart else Alignment.BottomEnd))
             val open = vm.panel
             if (open != null) {
-                PanelSheet(vm, open, Modifier.align(Alignment.CenterEnd))
+                PanelSheet(vm, open, Modifier.align(if (left) Alignment.CenterStart else Alignment.CenterEnd))
             }
             val msg = vm.toast
             if (msg != null) {
@@ -102,7 +118,9 @@ fun GameScreen(vm: GameVM) {
         }
     }
     if (vm.worldMap) WorldMapScreen(vm)
-    if (vm.report != null) AfkDialog(vm)
+    if (vm.reports.isNotEmpty()) AfkDialog(vm)
+    if (vm.advancing) AdvanceDialog(vm)
+    if ((vm.loginReady || vm.loginGot != null) && vm.reports.isEmpty()) LoginDialog(vm)
 }
 
 @Composable
@@ -111,39 +129,62 @@ private fun Hud(vm: GameVM, modifier: Modifier) {
     val h = vm.game.hero ?: return
     val w = vm.game.world
     val d = w.derived ?: return
-    Column(
-        modifier
-            .width(230.dp)
-            .clip(RoundedCornerShape(6.dp))
-            .background(Glass)
-            .padding(horizontal = 8.dp, vertical = 5.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            T(h.name, Color(h.cls.color), 13.sp, bold = true, maxLines = 1)
-            Spacer(Modifier.width(6.dp))
-            T("Lv ${h.lvl}", Pal.Text, 12.sp, bold = true)
-            Spacer(Modifier.width(4.dp))
-            T(h.cls.title, Pal.Dim, 11.sp, maxLines = 1)
+    Column(modifier) {
+        Column(
+            Modifier
+                .width(230.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(Glass)
+                .padding(horizontal = 8.dp, vertical = 5.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                T(h.name, Color(h.cls.color), 13.sp, bold = true, maxLines = 1)
+                Spacer(Modifier.width(6.dp))
+                T("Lv ${h.lvl}", Pal.Text, 12.sp, bold = true)
+                Spacer(Modifier.width(4.dp))
+                T(h.sub?.title ?: h.cls.title, h.sub?.let { Color(it.color) } ?: Pal.Dim, 11.sp, maxLines = 1)
+            }
+            Spacer(Modifier.height(3.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                T("HP", Pal.Red, 9.sp, bold = true, modifier = Modifier.width(18.dp))
+                Bar((w.hp / d.maxHp).toFloat(), Pal.Red, Modifier.weight(1f), 8.dp)
+                T(" ${fmt(w.hp)}", Pal.Dim, 9.sp, modifier = Modifier.width(44.dp))
+            }
+            Spacer(Modifier.height(2.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val need = xpToLevel(h.lvl)
+                T("XP", Pal.Violet, 9.sp, bold = true, modifier = Modifier.width(18.dp))
+                Bar((h.xp / need).toFloat(), Pal.Violet, Modifier.weight(1f), 5.dp)
+                T(" ${(h.xp / need * 100).toInt()}%", Pal.Dim, 9.sp, modifier = Modifier.width(44.dp))
+            }
         }
-        Spacer(Modifier.height(3.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            T("HP", Pal.Red, 9.sp, bold = true, modifier = Modifier.width(18.dp))
-            Bar((w.hp / d.maxHp).toFloat(), Pal.Red, Modifier.weight(1f), 8.dp)
-            T(" ${fmt(w.hp)}", Pal.Dim, 9.sp, modifier = Modifier.width(44.dp))
-        }
-        Spacer(Modifier.height(2.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            val need = xpToLevel(h.lvl)
-            T("XP", Pal.Violet, 9.sp, bold = true, modifier = Modifier.width(18.dp))
-            Bar((h.xp / need).toFloat(), Pal.Violet, Modifier.weight(1f), 5.dp)
-            T(" ${(h.xp / need * 100).toInt()}%", Pal.Dim, 9.sp, modifier = Modifier.width(44.dp))
+        Spacer(Modifier.height(4.dp))
+        // Solar Flare event + active buffs
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            val flare = flareActive()
+            val mins = flareMinutes()
+            T(
+                if (flare) "☀ SOLAR FLARE x2 XP · ${mins}m" else "☀ flare in ${mins / 60}h ${mins % 60}m",
+                if (flare) Pal.Gold else Pal.Dim, 9.sp, bold = flare,
+                modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(if (flare) Pal.Gold.copy(alpha = 0.2f) else Glass).padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+            for ((k, t) in w.buffs) {
+                if (t <= 0f) continue
+                val label = when (k) {
+                    "dmg" -> "DMG+"
+                    "atkspd" -> "SPD+"
+                    "guard" -> "GUARD"
+                    else -> k
+                }
+                T("$label ${t.toInt() + 1}s", Pal.Green, 9.sp, bold = true, modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Glass).padding(horizontal = 6.dp, vertical = 2.dp))
+            }
         }
     }
 }
 
 @Composable
-private fun TopRight(vm: GameVM, modifier: Modifier) {
-    @Suppress("UNUSED_VARIABLE") val tick = vm.ui
+private fun TopButtons(vm: GameVM, modifier: Modifier) {
+    live(vm)
     val acc = vm.game.acc
     Row(
         modifier,
@@ -161,37 +202,92 @@ private fun TopRight(vm: GameVM, modifier: Modifier) {
             if (acc.autoFight) Pal.Green else Pal.Dim,
             small = true,
         ) { vm.act { acc.autoFight = !acc.autoFight } }
-        val gels = acc.count("med_gel") + acc.count("nano_gel")
-        PixelButton(
-            "GEL $gels",
-            Pal.Pink,
-            small = true,
-        ) { vm.act { world.manualGel() } }
-        PixelButton(
-            if (acc.autoGel) "AUTO-GEL ✓" else "AUTO-GEL ✗",
-            if (acc.autoGel) Pal.Pink else Pal.Dim,
-            small = true,
-        ) { vm.act { acc.autoGel = !acc.autoGel } }
+        val gels = vm.game.hero?.let { (it.inv["med_gel"] ?: 0) + (it.inv["nano_gel"] ?: 0) } ?: 0
+        PixelButton("GEL $gels", Pal.Pink, small = true, sub = if (acc.autoGel) "auto" else "manual") { vm.act { world.manualGel() } }
+        PixelButton(if (acc.autoGel) "A-GEL ✓" else "A-GEL ✗", if (acc.autoGel) Pal.Pink else Pal.Dim, small = true) { vm.act { acc.autoGel = !acc.autoGel } }
+        PixelButton("⚙", Pal.Text, small = true) { vm.showSettings = true }
     }
 }
 
 @Composable
-private fun MapBadge(vm: GameVM, modifier: Modifier) {
-    @Suppress("UNUSED_VARIABLE") val tick = vm.ui
+private fun Hotbar(vm: GameVM, modifier: Modifier) {
+    @Suppress("UNUSED_VARIABLE") val tick = vm.hud
+    val h = vm.game.hero ?: return
+    val w = vm.game.world
+    val d = w.derived
+    val skills = skillsFor(h)
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (s in skills) {
+            val unlocked = h.lvl >= s.lvl
+            val c = Color(s.color)
+            val left = w.cdLeft(s)
+            val total = s.cd * (1f - (d?.cdr?.toFloat() ?: 0f))
+            val frac = if (total > 0f) (left / total).coerceIn(0f, 1f) else 0f
+            Box(
+                Modifier
+                    .size(46.dp)
+                    .clip(CircleShape)
+                    .background(if (unlocked) Color(0xCC070A18) else Color(0x99070A18))
+                    .border(2.dp, if (!unlocked) Pal.Line else if (frac > 0f) c.copy(alpha = 0.4f) else c, CircleShape)
+                    .clickable(enabled = unlocked) { if (!w.castSkill(s)) vm.game.toast(if (frac > 0f) "${s.name} is recharging" else "No target in range") },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (frac > 0f) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        drawArc(Color(0xAA000000), -90f, 360f * frac, true, Offset.Zero, Size(size.width, size.height))
+                    }
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    T(s.glyph, if (unlocked) c else Pal.Dim, 13.sp, bold = true)
+                    T(
+                        when {
+                            !unlocked -> "Lv${s.lvl}"
+                            frac > 0f -> "${left.toInt() + 1}s"
+                            else -> ""
+                        },
+                        Pal.Text, 8.sp,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LootLog(vm: GameVM) {
+    @Suppress("UNUSED_VARIABLE") val tick = vm.hud
+    val log = vm.game.world.lootLog
+    if (log.isEmpty()) return
+    Column(Modifier.padding(bottom = 4.dp)) {
+        for (l in log.toList()) {
+            val a = (1f - (l.age - 3.5f).coerceAtLeast(0f) / 1.5f).coerceIn(0f, 1f)
+            val shard = l.id.startsWith("shard:")
+            T(
+                if (shard) "◆ ${com.courieriot.frontier.game.MONSTERS[l.id.removePrefix("shard:")]?.name} Shard" else "+${l.qty} ${l.name}",
+                Color(if (shard) 0xFF7DF9FF else l.color).copy(alpha = a), 11.sp, bold = true,
+                modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Glass.copy(alpha = 0.5f * a)).padding(horizontal = 6.dp, vertical = 1.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MapBadge(vm: GameVM) {
+    live(vm)
     val acc = vm.game.acc
     val w = vm.game.world
     Column(
-        modifier
+        Modifier
             .clip(RoundedCornerShape(6.dp))
             .background(Glass)
             .padding(horizontal = 8.dp, vertical = 4.dp),
     ) {
         T(w.map.name.uppercase(), Pal.Text, 11.sp, bold = true)
-        if (!w.map.town && !w.map.boss) {
-            val next = w.mapIdx + 1
+        val next = w.map.right
+        if (!w.map.town && !w.map.boss && w.map.mobs.isNotEmpty()) {
             val need = MAPS.getOrNull(next)?.unlockKills ?: 0
             val k = acc.mapKills[w.mapIdx]
-            T(if (next < MAPS.size && k < need) "Portal: $k/$need kills" else "Kills: $k", Pal.Dim, 10.sp)
+            T(if (next >= 0 && k < need) "Portal: $k/$need kills" else "Kills: $k", Pal.Dim, 10.sp)
         }
         if (w.targetNode >= 0) T("Gathering · tap elsewhere to stop", Pal.Green, 10.sp)
     }
@@ -199,22 +295,18 @@ private fun MapBadge(vm: GameVM, modifier: Modifier) {
 
 @Composable
 private fun MenuBar(vm: GameVM, modifier: Modifier) {
-    @Suppress("UNUSED_VARIABLE") val tick = vm.ui
+    live(vm)
     val h = vm.game.hero
     Row(
         modifier
             .clip(RoundedCornerShape(8.dp))
             .background(Glass)
             .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         for (t in Tab.values()) {
             val sel = vm.panel == t
-            val badge = when (t) {
-                Tab.STATS -> (h?.statPts ?: 0) > 0
-                Tab.TALENTS -> (h?.talentPts ?: 0) > 0
-                else -> false
-            }
+            val badge = badgeFor(vm, t)
             val c = when {
                 sel -> Pal.Cyan
                 badge -> Pal.Gold
@@ -226,12 +318,24 @@ private fun MenuBar(vm: GameVM, modifier: Modifier) {
                     .background(if (sel) Pal.Cyan.copy(alpha = 0.18f) else Pal.Panel)
                     .border(1.dp, if (sel) Pal.Cyan else if (badge) Pal.Gold else Pal.Line, RoundedCornerShape(5.dp))
                     .clickable { vm.togglePanel(t) }
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                    .padding(horizontal = 6.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                T(if (badge) "${t.label}•" else t.label, c, 11.sp, bold = true)
+                T(if (badge) "${t.label}•" else t.label, c, 9.sp, bold = true)
             }
         }
+        @Suppress("UNUSED_VARIABLE") val unused = h
+    }
+}
+
+private fun badgeFor(vm: GameVM, t: Tab): Boolean {
+    val g = vm.game
+    val h = g.hero
+    return when (t) {
+        Tab.STATS -> (h?.statPts ?: 0) > 0
+        Tab.TALENTS -> (h?.talentPts ?: 0) > 0 || g.canAdvance()
+        Tab.QUESTS -> g.questDone() || g.acc.dailies.any { !it.claimed && g.dailyProgress(it) >= it.n }
+        else -> false
     }
 }
 
@@ -240,7 +344,7 @@ private fun PanelSheet(vm: GameVM, tab: Tab, modifier: Modifier) {
     Column(
         modifier
             .fillMaxHeight()
-            .fillMaxWidth(0.54f)
+            .fillMaxWidth(0.56f)
             .clip(RoundedCornerShape(10.dp))
             .background(Pal.Bg.copy(alpha = 0.96f))
             .border(1.dp, Pal.Line, RoundedCornerShape(10.dp))
@@ -257,10 +361,13 @@ private fun PanelSheet(vm: GameVM, tab: Tab, modifier: Modifier) {
                 Tab.GEAR -> GearPanel(vm)
                 Tab.STATS -> StatsPanel(vm)
                 Tab.TALENTS -> TalentsPanel(vm)
+                Tab.SKILLS -> SkillsPanel(vm)
                 Tab.FORGE -> ForgePanel(vm)
                 Tab.SHOP -> ShopPanel(vm)
-                Tab.MAP -> {}
+                Tab.QUESTS -> QuestsPanel(vm)
+                Tab.CODEX -> CodexPanel(vm)
                 Tab.CREW -> CrewPanel(vm)
+                Tab.MAP -> {}
             }
         }
     }
@@ -269,7 +376,6 @@ private fun PanelSheet(vm: GameVM, tab: Tab, modifier: Modifier) {
 @Composable
 private fun SheetHeader(vm: GameVM, tab: Tab) {
     live(vm)
-    val h = vm.game.hero
     Row(
         Modifier
             .fillMaxWidth()
@@ -285,19 +391,15 @@ private fun SheetHeader(vm: GameVM, tab: Tab) {
         ) {
             for (t in Tab.values()) {
                 val sel = t == tab
-                val badge = when (t) {
-                    Tab.STATS -> (h?.statPts ?: 0) > 0
-                    Tab.TALENTS -> (h?.talentPts ?: 0) > 0
-                    else -> false
-                }
+                val badge = badgeFor(vm, t)
                 Box(
                     Modifier
                         .clip(RoundedCornerShape(5.dp))
                         .background(if (sel) Pal.Cyan.copy(alpha = 0.18f) else Color.Transparent)
                         .border(1.dp, if (sel) Pal.Cyan else if (badge) Pal.Gold else Pal.Line, RoundedCornerShape(5.dp))
-                        .clickable { if (t == Tab.MAP) vm.worldMap = true else vm.panel = t }
-                        .padding(horizontal = 9.dp, vertical = 6.dp),
-                ) { T(if (badge) "${t.label}•" else t.label, if (sel) Pal.Cyan else if (badge) Pal.Gold else Pal.Text, 11.sp, bold = true) }
+                        .clickable { if (t == Tab.MAP) vm.worldMap = true else { if (t == Tab.GEAR) vm.gearChest = false; vm.panel = t } }
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                ) { T(if (badge) "${t.label}•" else t.label, if (sel) Pal.Cyan else if (badge) Pal.Gold else Pal.Text, 10.sp, bold = true) }
             }
         }
         Spacer(Modifier.width(6.dp))
@@ -309,31 +411,84 @@ private fun SheetHeader(vm: GameVM, tab: Tab) {
 
 @Composable
 private fun AfkDialog(vm: GameVM) {
-    val r = vm.report ?: return
+    val list = vm.reports
     AlertDialog(
-        onDismissRequest = { vm.dismissReport() },
+        onDismissRequest = { vm.dismissReports() },
         containerColor = Pal.Panel,
         title = { T("WHILE YOU WERE AWAY", Pal.Gold, 15.sp, bold = true) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                T("${r.heroName} · ${r.activity.label} in ${r.where}", Pal.Text, 12.sp)
-                T("Away for ${duration(r.seconds)}", Pal.Dim, 11.sp)
-                Spacer(Modifier.height(8.dp))
-                r.note?.let { T(it, Pal.Red, 12.sp) }
-                if (r.kills > 0) T("☠ ${r.kills} kills", Pal.Text, 12.sp)
-                if (r.xp >= 1) T("+${fmt(r.xp)} XP" + if (r.levels > 0) "  (+${r.levels} levels!)" else "", Pal.Violet, 12.sp)
-                if (r.credits >= 1) T("+${fmt(r.credits)} credits", Pal.Gold, 12.sp)
-                r.skill?.let { s ->
-                    T("+${fmt(r.skillXp)} ${s.title} XP" + if (r.skillLevels > 0) "  (+${r.skillLevels} levels!)" else "", Pal.Green, 12.sp)
+                for (r in list) {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Pal.Panel2)
+                            .padding(8.dp),
+                    ) {
+                        T("${r.heroName} · ${r.activity.label} in ${r.where} · ${duration(r.seconds)}", Pal.Text, 12.sp, bold = true)
+                        r.note?.let { T(it, Pal.Red, 11.sp) }
+                        val parts = buildList {
+                            if (r.kills > 0) add("☠ ${r.kills} kills")
+                            if (r.xp >= 1) add("+${fmt(r.xp)} XP" + if (r.levels > 0) " (+${r.levels} Lv!)" else "")
+                            if (r.credits >= 1) add("+${fmt(r.credits)} credits")
+                            r.skill?.let { s -> add("+${fmt(r.skillXp)} ${s.title} XP" + if (r.skillLevels > 0) " (+${r.skillLevels} Lv!)" else "") }
+                            if (r.shards > 0) add("◆ ${r.shards} shard${if (r.shards > 1) "s" else ""}")
+                        }
+                        if (parts.isNotEmpty()) T(parts.joinToString(" · "), Pal.Violet, 11.sp)
+                        if (r.items.isNotEmpty()) {
+                            T(r.items.entries.joinToString(", ") { (id, n) -> "+$n ${item(id)?.name ?: id}" }, Pal.Dim, 10.sp)
+                        }
+                    }
                 }
-                r.items.forEach { (id, n) ->
-                    val d = item(id) ?: return@forEach
-                    T("+$n ${d.name}", Color(d.color), 12.sp)
-                }
-                if (r.empty && r.note == null) T("Nothing gathered. Park your hero on a hunting map or at a node.", Pal.Dim, 12.sp)
             }
         },
-        confirmButton = { TextButton(onClick = { vm.dismissReport() }) { T("CLAIM", Pal.Cyan, 13.sp, bold = true) } },
+        confirmButton = { TextButton(onClick = { vm.dismissReports() }) { T("CLAIM ALL", Pal.Cyan, 13.sp, bold = true) } },
+    )
+}
+
+@Composable
+private fun LoginDialog(vm: GameVM) {
+    val acc = vm.game.acc
+    val got = vm.loginGot
+    AlertDialog(
+        onDismissRequest = { if (got != null) { vm.loginGot = null; vm.loginReady = false } },
+        containerColor = Pal.Panel,
+        title = { T("DAILY SUPPLY DROP", Pal.Gold, 15.sp, bold = true) },
+        text = {
+            Column {
+                val nextDay = if (acc.loginDay == com.courieriot.frontier.game.today() - 1) acc.loginStreak + 1 else 1
+                T(if (got == null) "Day $nextDay of your login streak. Come back every day for better rewards." else "Claimed! See you tomorrow.", Pal.Text, 12.sp)
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    com.courieriot.frontier.game.LOGIN_REWARDS.forEachIndexed { i, r ->
+                        val today = (nextDay - 1) % 7 == i
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (today) Pal.Gold.copy(alpha = 0.2f) else Pal.Panel2)
+                                .border(1.dp, if (today) Pal.Gold else Pal.Line, RoundedCornerShape(6.dp))
+                                .padding(3.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                T("D${i + 1}", Pal.Dim, 8.sp, bold = true)
+                                T(rewardShort(r), if (today) Pal.Gold else Pal.Text, 8.sp, center = true)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (got == null) {
+                TextButton(onClick = { vm.claimLoginNow() }) { T("CLAIM", Pal.Gold, 13.sp, bold = true) }
+            } else {
+                TextButton(onClick = { vm.loginGot = null; vm.loginReady = false }) { T("NICE", Pal.Cyan, 13.sp, bold = true) }
+            }
+        },
     )
 }
 
@@ -393,13 +548,17 @@ fun CreateHeroScreen(vm: GameVM) {
             )
             Spacer(Modifier.height(12.dp))
             PixelButton("RECRUIT ${cls.title.uppercase()}", Color(cls.color), modifier = Modifier.fillMaxWidth()) {
+                val firstHero = vm.game.acc.heroes.isEmpty()
                 vm.creating = false
                 vm.act { createHero(name.trim(), cls) }
+                if (firstHero) vm.firstHeroCreated()
                 vm.panel = null
             }
+            Spacer(Modifier.height(8.dp))
             if (!first) {
-                Spacer(Modifier.height(8.dp))
                 PixelButton("CANCEL", Pal.Dim, modifier = Modifier.fillMaxWidth()) { vm.creating = false }
+            } else {
+                PixelButton("BACK TO TITLE", Pal.Dim, modifier = Modifier.fillMaxWidth()) { vm.creating = false; vm.toTitle() }
             }
             Spacer(Modifier.height(10.dp))
             T("Tap to move, tap monsters to fight, tap nodes to gather, tap portals to travel. Starfarers you aren't playing keep working AFK.", Pal.Dim, 11.sp)

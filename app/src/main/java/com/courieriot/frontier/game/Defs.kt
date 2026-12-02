@@ -72,6 +72,7 @@ data class TalentDef(
     val cls: Cls?,
     val desc: String,
     val pct: Boolean = true,
+    val sub: Sub? = null,
 )
 
 val TALENTS = listOf(
@@ -107,7 +108,8 @@ val TALENTS = listOf(
     TalentDef("m_ward", "Astral Ward", "hp", 0.04, 25, Cls.VOIDMAGE, "Max HP"),
     TalentDef("m_harv", "Bloomcaller", "harv", 0.06, 25, Cls.VOIDMAGE, "Harvesting power (class skill)"),
 )
-val TALENT_BY_ID: Map<String, TalentDef> = TALENTS.associateBy { it.id }
+val ALL_TALENTS: List<TalentDef> by lazy { TALENTS + SUB_TALENTS }
+val TALENT_BY_ID: Map<String, TalentDef> by lazy { ALL_TALENTS.associateBy { it.id } }
 
 // =====================================================================
 //  Items
@@ -165,7 +167,9 @@ val BONUS_NAMES = mapOf(
     "dmg" to "Damage", "hp" to "Max HP", "atkspd" to "Attack speed", "crit" to "Crit chance",
     "critd" to "Crit damage", "drop" to "Drop rate", "xp" to "Class XP", "afk" to "AFK rate",
     "move" to "Move speed", "mine" to "Mining power", "harv" to "Harvesting power",
-    "aoe" to "Blast radius", "smith" to "Bonus forge chance", "cleave" to "Cleave chance", "regen" to "HP regen/s", "def" to "Defense",
+    "aoe" to "Blast radius", "smith" to "Bonus forge chance",
+    "skill" to "Skill damage", "cdr" to "Skill cooldown reduction", "credits" to "Credits from monsters",
+    "shard" to "Shard drop chance", "cleave" to "Cleave chance", "regen" to "HP regen/s", "def" to "Defense",
 )
 
 private fun buildItems(): Map<String, ItemDef> {
@@ -190,6 +194,10 @@ private fun buildItems(): Map<String, ItemDef> {
     mat("vine_silk", "Vine Silk", 36, 0xFF8ACF4A, "Tough silk spun by Vine Crawlers.")
     mat("acid_gland", "Acid Gland", 65, 0xFFE0FF5A, "Sizzling. From Hive Spitters.")
     mat("royal_plate", "Royal Plate", 80, 0xFFFF9A3D, "Armour plate of a Royal Guard.")
+    mat("copper_bar", "Copper Bar", 12, 0xFFE08A4A, "Smelted at the Refinery from Copper Ore.")
+    mat("iron_bar", "Iron Bar", 35, 0xFFC0CCD8, "Smelted at the Refinery from Iron Ore.")
+    mat("prism_bar", "Prism Bar", 80, 0xFF7DF9FF, "Smelted at the Refinery from Prism Shards.")
+    mat("void_bar", "Void Bar", 180, 0xFFB57BFF, "Smelted at the Refinery from Void Ore.")
     mat("queen_jelly", "Royal Jelly", 600, 0xFFFF5BE1, "Pulsing jelly from the Hive Queen. Save it.")
     // ores
     mat("copper_ore", "Copper Ore", 3, 0xFFE08A4A, "Mined from Copper Veins.")
@@ -341,7 +349,9 @@ val NODES: Map<String, NodeDef> = listOf(
     NodeDef("starbloom_node", "Starbloom", Skill.HARVEST, 14, 70.0, "starbloom", 40.0, 0xFFFFE27A),
 ).associateBy { it.id }
 
-enum class StationKind(val label: String) { TRADER("TRADER"), FORGE("FORGE"), STARMAP("STAR MAP"), BUNKS("CREW BUNKS") }
+enum class StationKind(val label: String) {
+    TRADER("TRADER"), FORGE("FORGE"), STARMAP("STAR MAP"), BUNKS("CREW BUNKS"), QUESTS("QUARTERMASTER"), CHEST("STORAGE")
+}
 
 data class StationDef(val kind: StationKind, val x: Float)
 data class NodeSpot(val node: String, val x: Float, val plat: Int = 0)
@@ -399,15 +409,17 @@ const val DEEP_MINES = 11
 val MAPS = listOf(
     // 0
     MapDef(
-        "Landing Zone", 1100f, emptyList(), emptyList(),
+        "Landing Zone", 1450f, emptyList(), emptyList(),
         0xFF0B1030, 0xFF2A1F55, 0xFF1C1940, 0xFF262150, 0xFF2B2A44, 0xFF6B6F95, 0xFFFFB35A,
         left = SHALLOW_MINES, right = 1,
         town = true, maxMobs = 0,
         stations = listOf(
-            StationDef(StationKind.BUNKS, 220f),
-            StationDef(StationKind.TRADER, 430f),
-            StationDef(StationKind.FORGE, 650f),
-            StationDef(StationKind.STARMAP, 860f),
+            StationDef(StationKind.BUNKS, 200f),
+            StationDef(StationKind.QUESTS, 410f),
+            StationDef(StationKind.TRADER, 620f),
+            StationDef(StationKind.FORGE, 830f),
+            StationDef(StationKind.CHEST, 1030f),
+            StationDef(StationKind.STARMAP, 1240f),
         ),
         blurb = "Your colony's landing pad on Kepler-9. Trade, forge and plan.",
         mapX = 0.34f, mapY = 0.52f,
@@ -568,15 +580,15 @@ data class Recipe(val out: String, val qty: Int, val cost: List<Pair<String, Int
 private fun buildRecipes(): List<Recipe> {
     val r = mutableListOf<Recipe>()
     val mats = mapOf(
-        "iron" to Triple("iron_ore", "crystal_leg", "dune_shell"),
-        "prism" to Triple("prism_shard", "gem_scale", "bat_wing"),
+        "iron" to Triple("iron_bar", "crystal_leg", "dune_shell"),
+        "prism" to Triple("prism_bar", "gem_scale", "bat_wing"),
         "feral" to Triple("lizard_fang", "vine_silk", "spore_sack"),
-        "hive" to Triple("hive_chitin", "mandible", "void_ore"),
+        "hive" to Triple("hive_chitin", "mandible", "void_bar"),
     )
     // consumables & trinkets first (most useful early)
     r.add(Recipe("med_gel", 3, listOf("slug_gel" to 4, "moss_puff" to 2), 10))
     r.add(Recipe("moss_charm", 1, listOf("moss_puff" to 15, "slug_gel" to 10), 40))
-    r.add(Recipe("dune_compass", 1, listOf("dune_shell" to 15, "sand_wing" to 10), 120))
+    r.add(Recipe("dune_compass", 1, listOf("dune_shell" to 15, "sand_wing" to 10, "copper_bar" to 3), 120))
     r.add(Recipe("glowcap_lantern", 1, listOf("cap_goo" to 15, "gem_scale" to 8, "moss_puff" to 10), 500))
     r.add(Recipe("thorn_charm", 1, listOf("thorn_wing" to 18, "vine_silk" to 10), 1600))
     r.add(Recipe("royal_seal", 1, listOf("royal_plate" to 20, "acid_gland" to 12, "starbloom" to 10), 5000))
@@ -589,11 +601,14 @@ private fun buildRecipes(): List<Recipe> {
     for (t in TIERS.drop(1)) {
         val (p, s, x) = mats.getValue(t.key)
         val c = t.value * 2
-        for (cls in Cls.values()) r.add(Recipe(weaponId(t.key, cls), 1, listOf(p to 12, s to 8, x to 6), c))
-        r.add(Recipe("${t.key}_helmet", 1, listOf(p to 8, s to 6, x to 4), c))
-        r.add(Recipe("${t.key}_armor", 1, listOf(p to 14, s to 10, x to 6), c))
-        r.add(Recipe("${t.key}_pick", 1, listOf(p to 10, x to 8), c / 2))
-        r.add(Recipe("${t.key}_sickle", 1, listOf(p to 10, s to 5), c / 2))
+        // bars are worth 3 ore, so recipes need a third as many
+        fun q(id: String, n: Int) = id to if (id.endsWith("_bar")) maxOf(1, n / 3) else n
+        for (cls in Cls.values()) r.add(Recipe(weaponId(t.key, cls), 1, listOf(q(p, 12), q(s, 8), q(x, 6)), c))
+        r.add(Recipe("${t.key}_helmet", 1, listOf(q(p, 8), q(s, 6), q(x, 4)), c))
+        r.add(Recipe("${t.key}_armor", 1, listOf(q(p, 14), q(s, 10), q(x, 6)), c))
+        val toolBar = if (t.key == "iron" || t.key == "prism") "copper_bar" to 4 else "iron_bar" to 4
+        r.add(Recipe("${t.key}_pick", 1, listOf(q(p, 10), q(x, 8), toolBar), c / 2))
+        r.add(Recipe("${t.key}_sickle", 1, listOf(q(p, 10), q(s, 5), toolBar), c / 2))
     }
     return r
 }
@@ -611,6 +626,7 @@ val SHOP: List<ShopEntry> = buildList {
     add(ShopEntry("copper_helmet", 80, "copper_ore"))
     add(ShopEntry("copper_armor", 120, "copper_ore"))
     add(ShopEntry("nano_gel", 90, "nano_gel"))
+    add(ShopEntry("copper_bar", 40, "copper_bar"))
 }
 
 const val MAX_HEROES = 5

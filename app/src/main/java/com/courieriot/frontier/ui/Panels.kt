@@ -55,10 +55,20 @@ import com.courieriot.frontier.game.STAT_NAMES
 import com.courieriot.frontier.game.Skill
 import com.courieriot.frontier.game.Slot
 import com.courieriot.frontier.game.TALENTS
+import com.courieriot.frontier.game.SUB_TALENTS
+import com.courieriot.frontier.game.ADVANCE_LVL
+import com.courieriot.frontier.game.canAdvance
 import com.courieriot.frontier.game.TalentDef
 import com.courieriot.frontier.game.fmt
 import com.courieriot.frontier.game.skillXpToLevel
 import com.courieriot.frontier.game.xpToLevel
+import com.courieriot.frontier.game.deposit
+import com.courieriot.frontier.game.depositAll
+import com.courieriot.frontier.game.have
+import com.courieriot.frontier.game.inTown
+import com.courieriot.frontier.game.invCap
+import com.courieriot.frontier.game.toggleAutoSell
+import com.courieriot.frontier.game.withdraw
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import com.courieriot.frontier.game.item as itemDef
 
@@ -190,14 +200,22 @@ private fun Compare(label: String, now: Double, new: Double) {
     }
 }
 
+enum class Where { EQUIPPED, INV, CHEST }
+
 /** Details card for one item, with stat comparison against what's equipped. */
 @Composable
-private fun ItemCard(vm: GameVM, id: String, equipped: Boolean, onClose: () -> Unit) {
+private fun ItemCard(vm: GameVM, id: String, where: Where, onClose: () -> Unit) {
     live(vm)
-    val h = vm.game.hero ?: return
-    val acc = vm.game.acc
+    val game = vm.game
+    val h = game.hero ?: return
+    val acc = game.acc
     val d = itemDef(id) ?: return
-    val n = acc.count(id)
+    val n = when (where) {
+        Where.INV -> h.inv[id] ?: 0
+        Where.CHEST -> acc.count(id)
+        Where.EQUIPPED -> 0
+    }
+    val town = game.inTown()
     Column(
         Modifier
             .fillMaxWidth()
@@ -218,7 +236,12 @@ private fun ItemCard(vm: GameVM, id: String, equipped: Boolean, onClose: () -> U
                     d.type == ItemType.KEY -> "Key item"
                     else -> "Material"
                 }
-                T(kind + if (!equipped) "  ·  owned $n" else "  ·  equipped", Pal.Dim, 11.sp)
+                val whereTxt = when (where) {
+                    Where.EQUIPPED -> "equipped"
+                    Where.INV -> "$n in inventory"
+                    Where.CHEST -> "$n in chest"
+                }
+                T("$kind  ·  $whereTxt", Pal.Dim, 11.sp)
             }
             PixelButton("✕", Pal.Dim, small = true) { onClose() }
         }
@@ -229,8 +252,8 @@ private fun ItemCard(vm: GameVM, id: String, equipped: Boolean, onClose: () -> U
         val slot = d.slot
         if (slot != null) {
             Spacer(Modifier.height(6.dp))
-            val cur = if (equipped) null else h.equip[slot]?.let { itemDef(it) }
-            if (!equipped) T(if (cur != null) "vs equipped ${cur.name}" else "nothing equipped in this slot", Pal.Dim, 10.sp)
+            val cur = if (where == Where.EQUIPPED) null else h.equip[slot]?.let { itemDef(it) }
+            if (where != Where.EQUIPPED) T(if (cur != null) "vs equipped ${cur.name}" else "nothing equipped in this slot", Pal.Dim, 10.sp)
             Compare("Attack", (cur?.atk ?: 0).toDouble(), d.atk.toDouble())
             Compare("Defense", (cur?.def ?: 0).toDouble(), d.def.toDouble())
             Compare("Max HP", (cur?.hp ?: 0).toDouble(), d.hp.toDouble())
@@ -246,8 +269,8 @@ private fun ItemCard(vm: GameVM, id: String, equipped: Boolean, onClose: () -> U
             if (s.isNotEmpty()) T(s, Pal.Text, 11.sp)
         }
         Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (equipped && slot != null) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (where == Where.EQUIPPED && slot != null) {
                 PixelButton("UNEQUIP", Pal.Cyan, small = true) { vm.act { unequip(slot) }; onClose() }
             } else if (slot != null) {
                 val why = when {
@@ -257,16 +280,27 @@ private fun ItemCard(vm: GameVM, id: String, equipped: Boolean, onClose: () -> U
                 }
                 PixelButton(why ?: "EQUIP", Pal.Cyan, enabled = why == null && n > 0, small = true) { vm.act { equip(id) }; onClose() }
             }
-            if (!equipped && n > 0) {
-                PixelButton("SELL 1", Pal.Gold, small = true, sub = "⬡ ${d.value}") { vm.act { sell(id, 1) } }
-                PixelButton("SELL ALL", Pal.Gold, small = true, sub = "⬡ ${fmt(d.value.toDouble() * n)}") { vm.act { sell(id, n) }; onClose() }
+            if (where == Where.INV && n > 0) {
+                PixelButton("DEPOSIT", Pal.Violet, enabled = town, small = true, sub = if (town) "all $n" else "in town") { vm.act { deposit(id, n) }; onClose() }
+            }
+            if (where == Where.CHEST && n > 0) {
+                PixelButton("WITHDRAW", Pal.Violet, enabled = town, small = true, sub = if (town) "all $n" else "in town") { vm.act { withdraw(id, n) } }
+            }
+            if (where != Where.EQUIPPED && n > 0) {
+                val chest = where == Where.CHEST
+                PixelButton("SELL 1", Pal.Gold, small = true, sub = "⬡ ${d.value}") { vm.act { sell(id, 1, chest) } }
+                PixelButton("SELL ALL", Pal.Gold, small = true, sub = "⬡ ${fmt(d.value.toDouble() * n)}") { vm.act { sell(id, n, chest) }; onClose() }
+            }
+            if (where != Where.EQUIPPED && d.type != ItemType.KEY) {
+                val on = id in acc.autoSell
+                PixelButton(if (on) "AUTO-SELL ✓" else "AUTO-SELL", if (on) Pal.Gold else Pal.Dim, small = true, sub = "on pickup") { vm.act { toggleAutoSell(id) } }
             }
         }
     }
 }
 
 // =====================================================================
-//  GEAR
+//  GEAR (inventory + storage chest)
 // =====================================================================
 
 private val GEAR_FILTERS = listOf("ALL", "GEAR", "MATERIALS", "SUPPLIES")
@@ -274,12 +308,15 @@ private val GEAR_FILTERS = listOf("ALL", "GEAR", "MATERIALS", "SUPPLIES")
 @Composable
 fun GearPanel(vm: GameVM) {
     live(vm)
-    val h = vm.game.hero ?: return
-    val acc = vm.game.acc
+    val game = vm.game
+    val h = game.hero ?: return
+    val acc = game.acc
+    var chestTab by remember { mutableStateOf(vm.gearChest) }
     var filter by remember { mutableStateOf(0) }
     var sel by remember { mutableStateOf<String?>(null) }
-    var selEquipped by remember { mutableStateOf(false) }
-    val cargo = acc.cargo.entries.mapNotNull { (id, n) -> itemDef(id)?.let { it to n } }
+    var selWhere by remember { mutableStateOf(Where.INV) }
+    val source = if (chestTab) acc.cargo else h.inv
+    val items = source.entries.mapNotNull { (id, n) -> itemDef(id)?.let { it to n } }
         .filter { (d, _) ->
             when (filter) {
                 1 -> d.type == ItemType.GEAR
@@ -291,7 +328,6 @@ fun GearPanel(vm: GameVM) {
         .sortedWith(compareBy<Pair<ItemDef, Int>>({ it.first.type.ordinal }, { it.first.slot?.ordinal ?: 0 }, { -it.first.lvl }, { it.first.name }))
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            // equipped strip
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -302,19 +338,32 @@ fun GearPanel(vm: GameVM) {
                     val id = h.equip[s]
                     val d = id?.let { itemDef(it) }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        ItemGlyph(d, known = d != null, size = 42.dp, selected = sel == id && selEquipped && id != null, dim = d == null) {
-                            if (id != null) { sel = id; selEquipped = true }
+                        ItemGlyph(d, known = d != null, size = 40.dp, selected = sel == id && selWhere == Where.EQUIPPED && id != null, dim = d == null) {
+                            if (id != null) { sel = id; selWhere = Where.EQUIPPED }
                         }
                         T(s.label.uppercase(), Pal.Dim, 8.sp)
                     }
                 }
             }
-            SubTabs(GEAR_FILTERS, filter) { filter = it }
-            if (cargo.isEmpty()) {
-                T("Nothing here yet. Defeat monsters and gather to fill your cargo.", Pal.Dim, 12.sp, modifier = Modifier.padding(12.dp))
+            SubTabs(listOf("INVENTORY ${h.inv.size}/${game.invCap()}", "STORAGE CHEST ${acc.cargo.size}"), if (chestTab) 1 else 0) {
+                chestTab = it == 1; sel = null
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { SubTabs(GEAR_FILTERS, filter) { filter = it } }
+                if (!chestTab) {
+                    PixelButton("STORE MATS", Pal.Violet, enabled = game.inTown(), small = true, sub = if (game.inTown()) "to chest" else "in town") {
+                        vm.act { depositAll(materialsOnly = true) }
+                    }
+                }
+            }
+            if (items.isEmpty()) {
+                T(
+                    if (chestTab) "Your storage chest is empty. Deposit items in the Landing Zone." else "Nothing here yet. Defeat monsters and gather to fill your inventory.",
+                    Pal.Dim, 12.sp, modifier = Modifier.padding(12.dp),
+                )
             }
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(54.dp),
+                columns = GridCells.Adaptive(52.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
@@ -322,12 +371,13 @@ fun GearPanel(vm: GameVM) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                gridItems(cargo, key = { it.first.id }) { (d, n) ->
+                gridItems(items, key = { it.first.id }) { (d, n) ->
                     live(vm)
                     val canUse = d.type == ItemType.GEAR && h.canEquip(d)
+                    val where = if (chestTab) Where.CHEST else Where.INV
                     Box {
-                        ItemGlyph(d, size = 54.dp, count = n, selected = sel == d.id && !selEquipped) {
-                            sel = d.id; selEquipped = false
+                        ItemGlyph(d, size = 52.dp, count = n, selected = sel == d.id && selWhere == where) {
+                            sel = d.id; selWhere = where
                         }
                         if (canUse) {
                             Box(
@@ -339,14 +389,22 @@ fun GearPanel(vm: GameVM) {
                                     .background(Pal.Green),
                             )
                         }
+                        if (d.id in acc.autoSell) {
+                            T("$", Pal.Gold, 9.sp, bold = true, modifier = Modifier.align(Alignment.TopStart).padding(3.dp))
+                        }
                     }
                 }
             }
         }
         val s = sel
-        if (s != null && (selEquipped || acc.count(s) > 0)) {
+        val stillThere = s != null && when (selWhere) {
+            Where.EQUIPPED -> h.equip.values.contains(s)
+            Where.INV -> (h.inv[s] ?: 0) > 0
+            Where.CHEST -> acc.count(s) > 0
+        }
+        if (s != null && stillThere) {
             Box(Modifier.align(Alignment.BottomCenter)) {
-                ItemCard(vm, s, selEquipped) { sel = null }
+                ItemCard(vm, s, selWhere) { sel = null }
             }
         }
     }
@@ -535,8 +593,23 @@ fun TalentsPanel(vm: GameVM) {
                 vm.act { resetTalents() }
             }
         }
-        SubTabs(listOf(h.cls.title.uppercase(), "UNIVERSAL"), tab) { tab = it }
-        val list = if (tab == 0) TALENTS.filter { it.cls == h.cls } else TALENTS.filter { it.cls == null }
+        val sub = h.sub
+        val tabs = listOf(h.cls.title.uppercase(), "UNIVERSAL") + (if (sub != null) listOf(sub.title.uppercase()) else emptyList())
+        SubTabs(tabs, tab.coerceAtMost(tabs.size - 1)) { tab = it }
+        if (vm.game.canAdvance()) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 10.dp).clip(RoundedCornerShape(6.dp)).background(Pal.Gold.copy(alpha = 0.15f)).padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                T("Lv $ADVANCE_LVL reached: choose your subclass!", Pal.Gold, 12.sp, bold = true, modifier = Modifier.weight(1f))
+                PixelButton("ADVANCE", Pal.Gold, small = true) { vm.advancing = true }
+            }
+        }
+        val list = when {
+            tab == 2 && sub != null -> SUB_TALENTS.filter { it.sub == sub }
+            tab == 1 -> TALENTS.filter { it.cls == null }
+            else -> TALENTS.filter { it.cls == h.cls }
+        }
         PanelList {
             items(list, key = { it.id }) { t -> TalentRow(vm, t) }
             item { Spacer(Modifier.height(12.dp)) }
@@ -552,7 +625,7 @@ private fun TalentRow(vm: GameVM, t: TalentDef) {
     val maxed = lv >= t.max
     val per = if (t.pct) pct(t.per) else String.format("%.1f", t.per)
     val now = if (t.pct) pct(t.per * lv) else String.format("%.1f", t.per * lv)
-    val col = if (t.cls != null) Color(h.cls.color) else Pal.Violet
+    val col = t.sub?.let { Color(it.color) } ?: if (t.cls != null) Color(h.cls.color) else Pal.Violet
     Card(border = if (lv > 0) col.copy(alpha = 0.55f) else Pal.Line) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -580,7 +653,7 @@ private fun TalentRow(vm: GameVM, t: TalentDef) {
 //  FORGE
 // =====================================================================
 
-private val FORGE_TABS = listOf("SUPPLIES", "WEAPONS", "ARMOR", "TOOLS", "TRINKETS")
+private val FORGE_TABS = listOf("SUPPLIES", "WEAPONS", "ARMOR", "TOOLS", "TRINKETS", "REFINERY")
 
 private fun forgeTab(r: Recipe): Int {
     val d = itemDef(r.out) ?: return 0
@@ -603,7 +676,7 @@ fun ForgePanel(vm: GameVM) {
     val hidden = mine.size - known.size
     Column(Modifier.fillMaxSize()) {
         SubTabs(FORGE_TABS, tab) { tab = it }
-        PanelList {
+        if (tab == 5) RefineryList(vm) else PanelList {
             item {
                 val chance = h.power(Skill.SMITHING)
                 T(
@@ -652,7 +725,7 @@ private fun RecipeCard(vm: GameVM, r: Recipe) {
             ) {
                 for ((id, n) in r.cost) {
                     val seen = acc.seen(id)
-                    val have = acc.count(id)
+                    val have = vm.game.have(id)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         ItemGlyph(itemDef(id), known = seen, size = 26.dp, dim = !seen)
                         Spacer(Modifier.width(3.dp))
@@ -680,8 +753,10 @@ fun ShopPanel(vm: GameVM) {
     var tab by remember { mutableStateOf(0) }
     var sel by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize()) {
-        SubTabs(listOf("BUY", "SELL"), tab) { tab = it; sel = null }
-        if (tab == 0) {
+        SubTabs(listOf("BUY", "SELL", "UPGRADES"), tab) { tab = it; sel = null }
+        if (tab == 2) {
+            UpgradesList(vm)
+        } else if (tab == 0) {
             val stock = SHOP.filter { e -> itemDef(e.item)?.cls.let { it == null || it == h.cls } }
             val visible = stock.filter { vm.game.shopVisible(it) }
             PanelList {
@@ -716,10 +791,10 @@ fun ShopPanel(vm: GameVM) {
                 item { Spacer(Modifier.height(12.dp)) }
             }
         } else {
-            val cargo = acc.cargo.entries.mapNotNull { (id, n) -> itemDef(id)?.let { it to n } }
+            val cargo = h.inv.entries.mapNotNull { (id, n) -> itemDef(id)?.let { it to n } }
                 .sortedWith(compareBy<Pair<ItemDef, Int>>({ it.first.type.ordinal }, { it.first.name }))
             Box(Modifier.fillMaxSize()) {
-                if (cargo.isEmpty()) T("Nothing to sell.", Pal.Dim, 12.sp, modifier = Modifier.padding(12.dp))
+                if (cargo.isEmpty()) T("Nothing in your inventory to sell. Items in the storage chest can be sold from the Gear menu.", Pal.Dim, 12.sp, modifier = Modifier.padding(12.dp))
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(54.dp),
                     modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
@@ -732,8 +807,8 @@ fun ShopPanel(vm: GameVM) {
                     }
                 }
                 val s = sel
-                if (s != null && acc.count(s) > 0) {
-                    Box(Modifier.align(Alignment.BottomCenter)) { ItemCard(vm, s, false) { sel = null } }
+                if (s != null && (h.inv[s] ?: 0) > 0) {
+                    Box(Modifier.align(Alignment.BottomCenter)) { ItemCard(vm, s, Where.INV) { sel = null } }
                 }
             }
         }

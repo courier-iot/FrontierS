@@ -3,7 +3,16 @@ package com.courieriot.frontier.ui
 import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import com.courieriot.frontier.platform.SpriteSheets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -71,11 +80,24 @@ fun WorldCanvas(vm: GameVM, modifier: Modifier = Modifier) {
         modifier
             .fillMaxSize()
             .pointerInput(Unit) {
-                detectTapGestures { o ->
-                    val w = vm.game.world
-                    val scale = size.height / VIEW_H
-                    val base = size.height * BASE
-                    vm.tapWorld(w.camX + o.x / scale, (base - o.y) / scale + w.camY)
+                // tap = go/interact; press and hold = walk toward your finger
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    fun wx(o: Offset): Float = vm.game.world.camX + o.x / (size.height / VIEW_H)
+                    fun wy(o: Offset): Float = (size.height * BASE - o.y) / (size.height / VIEW_H) + vm.game.world.camY
+                    val up = withTimeoutOrNull(260L) { waitForUpOrCancellation() }
+                    if (up != null) {
+                        vm.tapWorld(wx(up.position), wy(up.position))
+                    } else {
+                        var pos = down.position
+                        while (true) {
+                            vm.holdWorld(wx(pos), wy(pos))
+                            val ev = awaitPointerEvent()
+                            val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!ch.pressed) break
+                            pos = ch.position
+                        }
+                    }
                 }
             },
     ) {
@@ -83,8 +105,13 @@ fun WorldCanvas(vm: GameVM, modifier: Modifier = Modifier) {
         val tick = vm.frame
         val world = vm.game.world
         val hero = vm.game.hero ?: return@Canvas
-        drawWorld(world, hero, stars, pens)
-        drawWorldRest(world, hero, pens)
+        val sh = if (vm.settings.shake && world.shake > 0f) world.shakePower * (size.height / VIEW_H) else 0f
+        val ox = if (sh > 0f) (kotlin.random.Random.nextFloat() * 2f - 1f) * sh else 0f
+        val oy = if (sh > 0f) (kotlin.random.Random.nextFloat() * 2f - 1f) * sh else 0f
+        translate(ox, oy) {
+            drawWorld(world, hero, stars, pens)
+            drawWorldRest(world, hero, pens, vm.settings.dmgNumbers)
+        }
     }
 }
 
@@ -138,7 +165,7 @@ private fun DrawScope.drawPlanet(color: Long, w: Float, h: Float, cam: Float, ca
     drawLine(pc.copy(alpha = 0.6f), Offset(pcx - 36f * scale, pcy + 6f * scale), Offset(pcx + 36f * scale, pcy - 6f * scale), 2.2f * scale, StrokeCap.Round)
 }
 
-private fun DrawScope.drawWorldRest(world: World, hero: Hero, pens: Pens) {
+private fun DrawScope.drawWorldRest(world: World, hero: Hero, pens: Pens, showDmg: Boolean) {
     val w = size.width
     val h = size.height
     val scale = h / VIEW_H
@@ -244,7 +271,10 @@ private fun DrawScope.drawWorldRest(world: World, hero: Hero, pens: Pens) {
         val c = Color(n.color)
         val p = 1.45f * scale
         val wob = if (world.targetNode == i && world.swing > 0f) sin(world.swing * 40f) * 1.5f * scale else 0f
-        if (n.skill == Skill.MINING) {
+        val nodeSheet = SpriteSheets.get(n.id)
+        if (nodeSheet != null) {
+            drawSheet(nodeSheet, 1, 0, x + wob, ny, p, false, 1f)
+        } else if (n.skill == Skill.MINING) {
             drawSprite(Sprites.rock, x + wob, ny, p, false) { ch ->
                 when (ch) {
                     'G' -> c
@@ -379,6 +409,7 @@ private fun DrawScope.drawWorldRest(world: World, hero: Hero, pens: Pens) {
 
     // ---- floating text ----
     for (ft in world.texts) {
+        if (ft.dmg && !showDmg) continue
         val a = (ft.life / 0.4f).coerceIn(0f, 1f)
         val col = (ft.color and 0x00FFFFFFL) or ((a * 255).toLong() shl 24)
         label(pens, ft.text, sx(ft.x), sy(ft.y), (if (ft.big) 10f else 7.5f) * scale, col)
@@ -510,6 +541,12 @@ private fun DrawScope.drawMob(m: Mob, x0: Float, bottom: Float, scale: Float) {
     } else {
         drawOval(Color.Black.copy(alpha = 0.22f), Offset(x - 12f * scale * m.def.size, bottom - 2f * scale), Size(24f * scale * m.def.size, 4f * scale))
     }
+    val sheet = SpriteSheets.get(m.def.id)
+    if (sheet != null) {
+        val f30 = (m.anim * 30f).toInt()
+        drawSheet(sheet, 2, (f30 / 6) % 2, x, bottom, MOB_P * scale * m.def.size, m.dir < 0, alpha)
+        return
+    }
     drawSprite(s, x, bottom, MOB_P * scale * m.def.size, m.dir < 0, sy) { ch ->
         when (ch) {
             'M' -> body
@@ -555,7 +592,16 @@ private fun DrawScope.drawHero(world: World, hero: Hero, x: Float, groundY: Floa
     if (world.mode == Mode.WALK) {
         drawOval(Color.Black.copy(alpha = 0.3f), Offset(x - 12f * scale, groundY - 2f * scale), Size(24f * scale, 4f * scale))
     }
-    drawSprite(sprite, x + lean, groundY + bob, p, flip, breathe * squash) { ch ->
+    val sheet = SpriteSheets.get("hero_${hero.cls.name.lowercase()}") ?: SpriteSheets.get("hero")
+    if (sheet != null) {
+        val idx = when (sprite) {
+            Sprites.heroWalk1 -> 1
+            Sprites.heroWalk2 -> 2
+            Sprites.heroClimb -> 3
+            else -> 0
+        }
+        drawSheet(sheet, 4, idx, x + lean, groundY + bob, p, flip, alpha)
+    } else drawSprite(sprite, x + lean, groundY + bob, p, flip, breathe * squash) { ch ->
         val c = when (ch) {
             'H' -> hair
             'h' -> hair.lighten(0.35f)
@@ -716,6 +762,48 @@ private fun DrawScope.drawFx(f: Fx, sx: Float, sy: Float, scale: Float) {
             val r = f.size * scale * k
             drawOval(c.copy(alpha = 0.7f * fade), Offset(sx - r, sy - r * 0.12f), Size(r * 2, r * 0.24f), style = Stroke(width = 4f * scale))
         }
+        FxKind.AURA -> {
+            val pulse = ((f.max - f.life) * 3f) % 1f
+            val r = f.size * scale * (0.8f + 0.2f * pulse)
+            val a = if (f.life < 1f) f.life else 1f
+            drawOval(c.copy(alpha = 0.55f * a), Offset(sx - r, sy - r * 0.22f), Size(r * 2, r * 0.44f), style = Stroke(width = 2f * scale))
+            for (i in 0 until 4) {
+                val ph = ((f.max - f.life) * 0.9f + i / 4f) % 1f
+                drawRect(c.copy(alpha = (1f - ph) * a), Offset(sx + (i - 1.5f) * 8f * scale, sy - ph * 46f * scale), Size(2f * scale, 2f * scale))
+            }
+        }
+        FxKind.BEAM -> {
+            val len = f.size * scale
+            drawLine(c.copy(alpha = fade), Offset(sx, sy), Offset(sx + f.dir * len, sy), (5f * fade + 1f) * scale, StrokeCap.Round)
+            drawLine(Color.White.copy(alpha = fade), Offset(sx, sy), Offset(sx + f.dir * len, sy), 1.4f * scale, StrokeCap.Round)
+        }
+        FxKind.METEOR -> {
+            if (k < 0.45f) {
+                val kk = k / 0.45f
+                val mx = sx - f.dir * 60f * scale * (1f - kk)
+                val my = sy - 160f * scale * (1f - kk)
+                drawLine(c.copy(alpha = 0.5f), Offset(mx + f.dir * -30f * scale, my - 40f * scale), Offset(mx, my), 6f * scale, StrokeCap.Round)
+                drawCircle(Color(0xFF0C0A14), 9f * scale, Offset(mx, my))
+                drawCircle(c, 7.5f * scale, Offset(mx, my))
+                drawCircle(Color(0xFFFFF0A0), 3.5f * scale, Offset(mx, my))
+            } else {
+                val kk = (k - 0.45f) / 0.55f
+                val r = f.size * scale * kk
+                drawCircle(c.copy(alpha = 0.35f * (1f - kk)), r, Offset(sx, sy - 10f * scale))
+                drawOval(c.copy(alpha = 1f - kk), Offset(sx - r, sy - r * 0.18f), Size(r * 2, r * 0.36f), style = Stroke(width = 4f * scale))
+            }
+        }
+        FxKind.SHOCKWAVE -> {
+            val reach = f.size * k
+            var d = 10f
+            while (d < reach) {
+                val h = (14f + 6f * kotlin.math.sin(d * 0.2f)) * scale * (1f - k * 0.6f)
+                val px = sx + f.dir * d * scale
+                drawRect(c.copy(alpha = fade), Offset(px - 2.5f * scale, sy - h), Size(5f * scale, h))
+                drawRect(Color.White.copy(alpha = 0.6f * fade), Offset(px - 1f * scale, sy - h), Size(1.5f * scale, h))
+                d += 22f
+            }
+        }
     }
 }
 
@@ -744,4 +832,26 @@ private fun DrawScope.caveCeiling(cam: Float, camY: Float, scale: Float, w: Floa
         }
         wx += spacing
     }
+}
+
+/** Draws frame [index] of a horizontal sprite sheet with crisp scaling, bottom-centred at (cx, bottom). */
+private fun DrawScope.drawSheet(img: ImageBitmap, frames: Int, index: Int, cx: Float, bottom: Float, p: Float, flip: Boolean, alpha: Float) {
+    val fw = img.width / frames
+    val fh = img.height
+    val dw = (fw * p).toInt()
+    val dh = (fh * p).toInt()
+    val left = (cx - dw / 2f).toInt()
+    val top = (bottom - dh).toInt()
+    val draw: DrawScope.() -> Unit = {
+        drawImage(
+            img,
+            srcOffset = IntOffset(fw * index.coerceIn(0, frames - 1), 0),
+            srcSize = IntSize(fw, fh),
+            dstOffset = IntOffset(left, top),
+            dstSize = IntSize(dw, dh),
+            alpha = alpha,
+            filterQuality = FilterQuality.None,
+        )
+    }
+    if (flip) scale(-1f, 1f, Offset(cx, bottom)) { draw() } else draw()
 }

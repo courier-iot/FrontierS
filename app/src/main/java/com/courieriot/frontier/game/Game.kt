@@ -20,6 +20,8 @@ class AfkReport(
     var skillLevels = 0
     val items = LinkedHashMap<String, Int>()
     var note: String? = null
+    var shards = 0
+    var lost = 0
     val empty: Boolean get() = xp < 1 && credits < 1 && items.isEmpty() && skillXp < 1
 }
 
@@ -29,6 +31,12 @@ class Game {
     var dirty = false
     var toastMsg: String? = null
     var openStation: StationKind? = null
+    val sfxQueue = ArrayDeque<Sfx>()
+    val hapticQueue = ArrayDeque<Int>()
+    /** Gameplay toggles mirrored from the settings screen. */
+    var autoDeposit = true
+    var autoSkills = true
+    private var tickT = 0f
     var toastT = 0f
     val pendingReports = mutableListOf<AfkReport>()
 
@@ -47,6 +55,11 @@ class Game {
             refillT = 5f
             acc.refillTeleports(System.currentTimeMillis())
         }
+        tickT -= dt
+        if (tickT <= 0f) {
+            tickT = 1f
+            tickRefinery()
+        }
         world.step(dt)
         if (toastT > 0f) {
             toastT -= dt
@@ -61,12 +74,14 @@ class Game {
         parkActive()
         val h = Hero(name.ifBlank { cls.title }.take(14), cls)
         h.equip[Slot.WEAPON] = weaponId("copper", cls)
-        if (acc.heroes.isEmpty()) {
-            acc.add("med_gel", 5)
-            acc.add("copper_pick", 1)
-            acc.add("copper_sickle", 1)
-        }
+        val first = acc.heroes.isEmpty()
         acc.heroes.add(h)
+        if (first) {
+            stash(h, "med_gel", 5)
+            stash(h, "copper_pick", 1)
+            stash(h, "copper_sickle", 1)
+            startQuest()
+        }
         acc.seenItems.add(weaponId("copper", cls))
         acc.active = acc.heroes.size - 1
         h.map = TOWN
@@ -95,6 +110,7 @@ class Game {
         world.invalidateStats()
         claimAfk(h)
         resumeHero(h)
+        sound(Sfx.PORTAL)
         dirty = true
     }
 
@@ -126,12 +142,12 @@ class Game {
         val m = MAPS[i]
         return when {
             !mapUnlocked(i) -> "${m.name} locked: ${unlockText(i)}"
-            i == BOSS_MAP && acc.count("hive_sigil") == 0 -> "Need a Hive Sigil (craft it at the Forge)"
+            i == BOSS_MAP && have("hive_sigil") == 0 -> "Need a Hive Sigil (craft it at the Forge)"
             else -> ""
         }
     }
 
-    fun canTravel(i: Int): Boolean = mapUnlocked(i) && (i != BOSS_MAP || acc.count("hive_sigil") > 0 || world.mapIdx == BOSS_MAP)
+    fun canTravel(i: Int): Boolean = mapUnlocked(i) && (i != BOSS_MAP || have("hive_sigil") > 0 || world.mapIdx == BOSS_MAP)
 
     /** Teleports are free to the Landing Zone; everywhere else costs one charge. */
     fun teleportCost(i: Int): Int = if (i == TOWN) 0 else 1
@@ -162,10 +178,12 @@ class Game {
         if (i == world.mapIdx) return true
         if (!canTravel(i)) return false
         if (i == BOSS_MAP) {
-            acc.take("hive_sigil", 1)
+            spend("hive_sigil", 1)
             toast("The Hive Sigil dissolves... the Queen awakens!")
         }
         world.enter(i, x)
+        if (MAPS[i].town && autoDeposit) depositAll(materialsOnly = true)
+        sound(Sfx.PORTAL)
         dirty = true
         return true
     }
@@ -229,9 +247,11 @@ class Game {
             toast(if (d.cls != null && d.cls != h.cls) "${d.cls.title} only" else "Needs Lv ${d.lvl}")
             return
         }
-        if (!acc.take(id, 1)) return
-        h.equip[slot]?.let { acc.add(it, 1) }
+        if (!spend(id, 1)) return
+        h.equip[slot]?.let { give(it, 1) }
         h.equip[slot] = id
+        world.invalidateStats()
+        sound(Sfx.UI)
         clampHp()
         dirty = true
     }
@@ -239,7 +259,8 @@ class Game {
     fun unequip(slot: Slot) {
         val h = hero ?: return
         val id = h.equip.remove(slot) ?: return
-        acc.add(id, 1)
+        give(id, 1)
+        world.invalidateStats()
         clampHp()
         dirty = true
     }
@@ -253,21 +274,26 @@ class Game {
         val total = price.toDouble() * n
         if (acc.credits < total) { toast("Not enough credits"); return }
         acc.credits -= total
-        acc.add(id, n)
+        give(id, n)
+        sound(Sfx.COIN)
         dirty = true
     }
 
-    fun sell(id: String, n: Int) {
+    /** Sells from the active hero's inventory, or from the chest when [fromChest]. */
+    fun sell(id: String, n: Int, fromChest: Boolean = false) {
         val d = item(id) ?: return
-        val k = min(n, acc.count(id))
+        val h = hero ?: return
+        val owned = if (fromChest) acc.count(id) else (h.inv[id] ?: 0)
+        val k = min(n, owned)
         if (k <= 0) return
-        acc.take(id, k)
+        if (fromChest) acc.take(id, k) else if (k == owned) h.inv.remove(id) else h.inv[id] = owned - k
         acc.credits += d.value.toDouble() * k
+        sound(Sfx.COIN)
         dirty = true
     }
 
     fun canCraft(r: Recipe): Boolean =
-        acc.credits >= r.credits && r.cost.all { (id, n) -> acc.count(id) >= n }
+        acc.credits >= r.credits && r.cost.all { (id, n) -> have(id) >= n }
 
     fun craft(r: Recipe, times: Int = 1) {
         val h = hero ?: return
@@ -277,16 +303,19 @@ class Game {
         val chance = h.power(Skill.SMITHING)
         repeat(times) {
             if (!canCraft(r)) return@repeat
-            r.cost.forEach { (id, n) -> acc.take(id, n) }
+            r.cost.forEach { (id, n) -> spend(id, n) }
             acc.credits -= r.credits
             var q = r.qty
             if (Random.nextDouble() < chance) { q += r.qty; bonus += r.qty }
-            acc.add(r.out, q)
+            give(r.out, q)
+            acc.bump("forge:${r.out}", q.toLong())
+            acc.bump("forge:any", q.toLong())
             made += q
             val value = r.cost.sumOf { (id, n) -> (item(id)?.value ?: 1) * n } + r.credits / 10
             ups += h.addSkillXp(Skill.SMITHING, 4.0 + value * 0.4)
         }
         if (made > 0) {
+            sound(Sfx.CRAFT)
             toast("Forged ${made}x ${item(r.out)?.name}" + (if (bonus > 0) " (+$bonus bonus!)" else "") + (if (ups > 0) " · Smithing Lv ${h.skillLvl[Skill.SMITHING]}" else ""))
             world.invalidateStats()
             dirty = true
@@ -307,7 +336,8 @@ class Game {
         var perHour = 0.0
         for (id in m.mobs) {
             val md = MONSTERS.getValue(id)
-            val aoeBonus = if (h.cls == Cls.VOIDMAGE) 1.6 else 1.0 + d.cleave
+            // skills on auto add roughly 20% more damage
+            val aoeBonus = (if (h.cls == Cls.VOIDMAGE) 1.6 else 1.0 + d.cleave) * 1.2
             val tKill = md.hp / (d.dps * aoeBonus) + 1.2
             if (tKill > 45.0) continue
             val incoming = mitigate(md.atk, d.def) / 1.6 - d.maxHp * d.regen
@@ -329,6 +359,11 @@ class Game {
             }
             Activity.IDLE -> "resting"
         }
+    }
+
+    /** Collects AFK gains for every hero at once (offline summary). */
+    fun claimAllAfk(now: Long = System.currentTimeMillis()) {
+        for (h in acc.heroes) claimAfk(h, now)
     }
 
     fun claimAfk(h: Hero, now: Long = System.currentTimeMillis()) {
@@ -360,7 +395,13 @@ class Game {
                     r.kills += k
                     acc.monsterKills[id] = (acc.monsterKills[id] ?: 0) + k
                     r.xp += k * md.xp * d.xpMult
-                    r.credits += k * md.credits.toDouble()
+                    r.credits += k * md.credits.toDouble() * d.creditMult
+                    acc.bump("kill:$id", k.toLong())
+                    val sh = roundRand(k * SHARD_CHANCE * d.shardMult * d.drop)
+                    if (sh > 0) {
+                        addShards(id, sh)
+                        r.shards += sh
+                    }
                     for (dr in md.drops) {
                         val n = roundRand(k * dr.chance * d.drop)
                         if (n > 0) {
@@ -378,6 +419,8 @@ class Game {
                 val swings = secs / 1.1 * d.afk
                 val n = roundRand(swings * h.power(node.skill, d) / node.hardness)
                 if (n > 0) r.items[node.item] = n
+                acc.bump("gather:${node.item}", n.toLong())
+                acc.bump("gather:any", n.toLong())
                 r.skill = node.skill
                 r.skillXp = n * node.xp * h.skillXpMult(node.skill)
                 r.skillLevels = h.addSkillXp(node.skill, n * node.xp)
@@ -385,7 +428,12 @@ class Game {
         }
         r.levels = h.addXp(r.xp)
         acc.credits += r.credits
-        r.items.forEach { (id, n) -> acc.add(id, n) }
+        var lost = 0
+        r.items.forEach { (id, n) -> lost += stash(h, id, n) }
+        if (lost > 0) {
+            r.lost = lost
+            r.note = (r.note?.let { "$it " } ?: "") + "Inventory full: $lost items couldn't be carried."
+        }
         return r
     }
 

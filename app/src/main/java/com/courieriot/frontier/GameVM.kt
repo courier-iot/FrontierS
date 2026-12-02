@@ -1,82 +1,296 @@
 package com.courieriot.frontier
 
 import android.app.Application
+import android.content.Context
+import android.net.Uri
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
 import com.courieriot.frontier.game.AfkReport
 import com.courieriot.frontier.game.Game
+import com.courieriot.frontier.game.LoginReward
 import com.courieriot.frontier.game.Save
+import com.courieriot.frontier.game.Sfx
 import com.courieriot.frontier.game.StationKind
-import java.io.File
+import com.courieriot.frontier.game.claimAllAfkSafe
+import com.courieriot.frontier.game.claimLogin
+import com.courieriot.frontier.game.ensureFurnaces
+import com.courieriot.frontier.game.loginPending
+import com.courieriot.frontier.game.recomputeBoosts
+import com.courieriot.frontier.game.refreshDailies
+import com.courieriot.frontier.game.startQuest
+import com.courieriot.frontier.game.tickRefinery
+import com.courieriot.frontier.platform.Audio
+import com.courieriot.frontier.platform.Backups
+import com.courieriot.frontier.platform.Settings
+import com.courieriot.frontier.platform.SpriteSheets
+import com.courieriot.frontier.platform.Transfer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class Tab(val label: String) {
-    GEAR("GEAR"), STATS("STATS"), TALENTS("TALENTS"), FORGE("FORGE"), SHOP("TRADER"), MAP("MAP"), CREW("CREW")
+    GEAR("GEAR"), STATS("STATS"), TALENTS("TALENTS"), SKILLS("SKILLS"), FORGE("FORGE"), SHOP("TRADER"),
+    QUESTS("QUESTS"), CODEX("SHARDS"), MAP("MAP"), CREW("CREW")
 }
 
-class GameVM(app: Application) : AndroidViewModel(app) {
-    val game = Game()
+enum class Screen { TITLE, GAME }
 
+class GameVM(app: Application) : AndroidViewModel(app) {
+    private val ctx: Context get() = getApplication()
+    val settings = Settings(app)
+    private val audio = Audio()
+
+    var game = Game()
+        private set
+    var slot = 1
+        private set
+
+    var screen by mutableStateOf(Screen.TITLE)
     var frame by mutableLongStateOf(0L)
     /** Bumped when menu data changes (user actions instantly, game events at most once a second). */
     var ui by mutableIntStateOf(0)
-    /** Fast tick for the HP/XP bars only. */
+    /** Fast tick for the HP/XP bars, hotbar cooldowns and loot log. */
     var hud by mutableIntStateOf(0)
     var panel by mutableStateOf<Tab?>(null)
     var worldMap by mutableStateOf(false)
+    var showSettings by mutableStateOf(false)
     var creating by mutableStateOf(false)
-    var report by mutableStateOf<AfkReport?>(null)
+    var reports by mutableStateOf<List<AfkReport>>(emptyList())
     var toast by mutableStateOf<String?>(null)
     var heroCount by mutableIntStateOf(0)
+    var loginReady by mutableStateOf(false)
+    var loginGot by mutableStateOf<LoginReward?>(null)
+    var slotsVersion by mutableIntStateOf(0)
+    var notice by mutableStateOf<String?>(null)
+    var gearChest by mutableStateOf(false)
+    var advancing by mutableStateOf(false)
 
-    private val file = File(app.filesDir, "frontier_save.json")
-    private val backup = File(app.filesDir, "frontier_save.bak")
+    // transfer
+    var sendCode by mutableStateOf<String?>(null)
+    var transferStatus by mutableStateOf<String?>(null)
+    var pendingImport by mutableStateOf<String?>(null)
+    var importSlot by mutableIntStateOf(1)
+    private var sender: Transfer.Sender? = null
+    private var sendJob: Job? = null
+
     private var uiAcc = 0f
     private var hudAcc = 0f
-    private var dataPending = false
     private var saveAcc = 0f
+    private var frameAcc = 0f
+    private var dataPending = false
     private var paused = false
+    private val vibrator: Vibrator? = runCatching {
+        if (Build.VERSION.SDK_INT >= 31) {
+            (app.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            app.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+        }
+    }.getOrNull()
 
     init {
-        load()
-        val h = game.hero
-        if (h != null) {
-            game.claimAfk(h)
-            game.resumeHero(h)
+        Backups.migrate(app)
+        slot = settings.lastSlot.coerceIn(1, Backups.SLOTS)
+        importSlot = slot
+        SpriteSheets.load(app)
+        applySettings()
+        audio.start()
+        catchUpBackup()
+    }
+
+    // =================================================================
+    //  slots
+    // =================================================================
+
+    fun slotSummary(s: Int): String? {
+        val text = Backups.readSlot(ctx, s) ?: return null
+        return Save.decode(text)?.let { Save.summary(it) } ?: "Damaged save (will try to recover)"
+    }
+
+    fun openSlot(s: Int) {
+        if (screen == Screen.GAME) saveNow()
+        slot = s
+        settings.lastSlot = s
+        settings.save()
+        val g = Game()
+        val healthy = Backups.loadHealthy(ctx, s)
+        if (healthy != null) {
+            Save.decode(healthy.first)?.let { g.acc = it }
+            if (healthy.second != "save") notice = "Your save in slot $s was damaged, so it was recovered from your ${healthy.second}."
         }
-        heroCount = game.acc.heroes.size
-        popReport()
+        game = g
+        applySettings()
+        g.recomputeBoosts()
+        g.ensureFurnaces()
+        g.tickRefinery()
+        g.hero?.let {
+            g.claimAllAfkSafe()
+            g.resumeHero(it)
+        }
+        g.refreshDailies()
+        loginReady = g.loginPending()
+        heroCount = g.acc.heroes.size
+        creating = heroCount == 0
+        panel = null
+        worldMap = false
+        screen = Screen.GAME
+        refresh()
+        popReports()
     }
 
-    private fun load() {
-        val text = runCatching { file.readText() }.getOrNull()
-            ?: runCatching { backup.readText() }.getOrNull()
-            ?: return
-        Save.decode(text)?.let { game.acc = it }
+    fun deleteSlot(s: Int) {
+        Backups.deleteSlot(ctx, s)
+        slotsVersion++
     }
 
-    fun save() {
+    fun toTitle() {
+        saveNow()
+        screen = Screen.TITLE
+        slotsVersion++
+    }
+
+    fun saveNow() {
         if (game.acc.heroes.isEmpty()) return
         game.acc.lastSeen = System.currentTimeMillis()
-        val text = Save.encode(game.acc)
-        runCatching {
-            if (file.exists()) file.copyTo(backup, overwrite = true)
-            val tmp = File(file.parentFile, file.name + ".tmp")
-            tmp.writeText(text)
-            if (!tmp.renameTo(file)) {
-                file.writeText(text)
-                tmp.delete()
+        Backups.writeSlot(ctx, slot, Save.encode(game.acc))
+    }
+
+    // =================================================================
+    //  export / import / transfer
+    // =================================================================
+
+    fun exportName(): String = Backups.exportName(slot)
+    fun exportTo(uri: Uri, fromSlot: Int = slot) {
+        if (screen == Screen.GAME) saveNow()
+        val text = Backups.readSlot(ctx, fromSlot)
+        notice = if (text != null && Backups.writeUri(ctx, uri, text)) "Save exported." else "Export failed."
+    }
+
+    fun importFrom(uri: Uri) {
+        val text = Backups.readUri(ctx, uri)
+        if (text == null || !Save.isValid(text)) {
+            notice = "That file isn't a Frontier S save."
+            return
+        }
+        pendingImport = text
+    }
+
+    /** Writes the pending imported/received save into [importSlot] (backing up what was there). */
+    fun confirmImport() {
+        val text = pendingImport ?: return
+        pendingImport = null
+        val target = importSlot
+        Backups.readSlot(ctx, target)?.let { old ->
+            java.io.File(ctx.filesDir, "slot$target.before-import.json").writeText(old)
+        }
+        Backups.writeSlot(ctx, target, text)
+        slotsVersion++
+        notice = "Save loaded into slot $target."
+        if (screen == Screen.GAME && target == slot) {
+            screen = Screen.TITLE
+            openSlot(target)
+        }
+    }
+
+    fun startSend(fromSlot: Int = slot) {
+        if (screen == Screen.GAME) saveNow()
+        val text = Backups.readSlot(ctx, fromSlot) ?: run { transferStatus = "Nothing saved in slot $fromSlot yet."; return }
+        cancelSend()
+        sendJob = viewModelScope.launch {
+            val s = withContext(Dispatchers.IO) { runCatching { Transfer.Sender(text) }.getOrNull() }
+            if (s?.code == null) {
+                transferStatus = "Couldn't start sharing. Connect to Wi-Fi first."
+                return@launch
+            }
+            sender = s
+            sendCode = s.code
+            transferStatus = "Waiting for the other phone…"
+            val ok = s.serve()
+            transferStatus = if (ok) "Save sent!" else "No phone connected (timed out)."
+            sendCode = null
+        }
+    }
+
+    fun cancelSend() {
+        sender?.close()
+        sender = null
+        sendJob?.cancel()
+        sendCode = null
+    }
+
+    fun receive(code: String) {
+        transferStatus = "Connecting…"
+        viewModelScope.launch {
+            val r = Transfer.receive(code)
+            if (r.startsWith("!")) {
+                transferStatus = r.removePrefix("!")
+            } else if (!Save.isValid(r)) {
+                transferStatus = "Received data wasn't a valid save."
+            } else {
+                transferStatus = "Save received!"
+                pendingImport = r
             }
         }
     }
 
+    fun setBackupFolder(uri: Uri) {
+        Backups.keepFolder(ctx, uri)
+        settings.backupUri = uri.toString()
+        settings.save()
+        backupNow()
+    }
+
+    fun backupNow() {
+        if (screen == Screen.GAME) saveNow()
+        viewModelScope.launch {
+            val n = withContext(Dispatchers.IO) { Backups.backupAll(ctx) }
+            settings.lastBackup = System.currentTimeMillis()
+            notice = if (n > 0) "Backed up $n save slot${if (n > 1) "s" else ""}." else "Pick a backup folder first."
+        }
+    }
+
+    private fun catchUpBackup() {
+        if (!settings.nightly || settings.backupUri == null) return
+        if (System.currentTimeMillis() - settings.lastBackup < 24L * 3600 * 1000) return
+        viewModelScope.launch(Dispatchers.IO) { Backups.backupAll(ctx) }
+    }
+
+    // =================================================================
+    //  settings
+    // =================================================================
+
+    fun applySettings() {
+        audio.sfxVol = settings.sfx
+        audio.musicVol = settings.music
+        game.autoDeposit = settings.autoDeposit
+        game.autoSkills = settings.autoSkills
+        settings.save()
+        runCatching { Backups.schedule(ctx, settings.nightly && settings.backupUri != null) }
+    }
+
+    // =================================================================
+    //  frame loop
+    // =================================================================
+
     fun step(dt: Float) {
-        if (paused) return
+        if (paused || screen != Screen.GAME || game.acc.heroes.isEmpty()) return
         game.step(dt)
-        frame++
+        // 30 fps battery saver: only redraw every other 60Hz frame
+        frameAcc += dt
+        if (!settings.saver30 || frameAcc >= 1f / 31f) {
+            frameAcc = 0f
+            frame++
+        }
         uiAcc += dt
         hudAcc += dt
         saveAcc += dt
@@ -92,51 +306,82 @@ class GameVM(app: Application) : AndroidViewModel(app) {
             uiAcc = 0f
             dataPending = false
             ui++
-            popReport()
+            heroCount = game.acc.heroes.size
+            popReports()
         }
         if (toast != game.toastMsg) toast = game.toastMsg
+        while (game.sfxQueue.isNotEmpty()) audio.play(game.sfxQueue.removeFirst())
+        while (game.hapticQueue.isNotEmpty()) vibrate(game.hapticQueue.removeFirst())
+        val m = game.world.map
+        audio.theme = when {
+            m.town -> 0
+            m.boss -> 3
+            m.cave -> 2
+            else -> 1
+        }
         game.openStation?.let {
             game.openStation = null
-            panel = when (it) {
-                StationKind.TRADER -> Tab.SHOP
-                StationKind.FORGE -> Tab.FORGE
-                StationKind.STARMAP -> { worldMap = true; null }
-                StationKind.BUNKS -> Tab.CREW
+            when (it) {
+                StationKind.TRADER -> panel = Tab.SHOP
+                StationKind.FORGE -> panel = Tab.FORGE
+                StationKind.STARMAP -> worldMap = true
+                StationKind.BUNKS -> panel = Tab.CREW
+                StationKind.QUESTS -> panel = Tab.QUESTS
+                StationKind.CHEST -> { gearChest = true; panel = Tab.GEAR }
             }
+            audio.play(Sfx.UI)
         }
         if (saveAcc >= 20f) {
             saveAcc = 0f
-            save()
+            saveNow()
         }
+    }
+
+    private fun vibrate(ms: Int) {
+        if (!settings.haptics) return
+        runCatching { vibrator?.vibrate(VibrationEffect.createOneShot(ms.toLong(), VibrationEffect.DEFAULT_AMPLITUDE)) }
     }
 
     fun refresh() {
         ui++
         heroCount = game.acc.heroes.size
         toast = game.toastMsg
-        popReport()
+        popReports()
     }
 
-    private fun popReport() {
-        if (report == null && game.pendingReports.isNotEmpty()) {
-            report = game.pendingReports.removeAt(0)
+    private fun popReports() {
+        if (reports.isEmpty() && game.pendingReports.isNotEmpty()) {
+            reports = game.pendingReports.toList()
+            game.pendingReports.clear()
         }
     }
 
-    fun dismissReport() {
-        report = null
-        popReport()
+    fun dismissReports() {
+        reports = emptyList()
+        popReports()
+    }
+
+    fun claimLoginNow() {
+        loginGot = game.claimLogin()
+        loginReady = false
+        refresh()
     }
 
     fun tapWorld(wx: Float, wy: Float) {
         game.world.tap(wx, wy)
     }
 
+    fun holdWorld(wx: Float, wy: Float) {
+        game.world.hold(wx, wy)
+    }
+
     fun togglePanel(t: Tab) {
+        audio.play(Sfx.UI)
         if (t == Tab.MAP) {
             worldMap = true
             return
         }
+        if (t == Tab.GEAR) gearChest = false
         panel = if (panel == t) null else t
     }
 
@@ -147,24 +392,41 @@ class GameVM(app: Application) : AndroidViewModel(app) {
         refresh()
     }
 
+    fun firstHeroCreated() {
+        saveNow()
+        slotsVersion++
+        game.startQuest()
+        game.refreshDailies()
+        loginReady = game.loginPending()
+    }
+
     fun onPause() {
         if (paused) return
         paused = true
-        game.parkActive()
-        save()
+        audio.stop()
+        if (screen == Screen.GAME) {
+            game.parkActive()
+            saveNow()
+        }
     }
 
     fun onResume() {
         if (!paused) return
         paused = false
-        val h = game.hero ?: return
-        game.claimAfk(h)
-        // keep the live world as it was; just restart its AFK clock
+        audio.start()
+        catchUpBackup()
+        if (screen != Screen.GAME) return
+        game.claimAllAfkSafe()
+        game.tickRefinery()
+        game.refreshDailies()
+        loginReady = game.loginPending()
         refresh()
     }
 
     override fun onCleared() {
-        save()
+        saveNow()
+        audio.stop()
+        cancelSend()
         super.onCleared()
     }
 }

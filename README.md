@@ -15,3 +15,16 @@ Add these repo secrets so every release is signed with the same key (installs up
 - `SIGNING_KEY_PASSWORD`
 
 Without them, the APK is debug-signed.
+
+## Saves & backups
+- 3 save slots, picked on the title screen.
+- Saves live in the app's private storage and are **deleted on uninstall**. In Settings, pick a
+  backup folder (Downloads, SD card, or a folder your own sync app watches): the game backs up
+  every slot nightly (~3 AM, keeps the last 5) and whenever it's opened after 24h without one.
+- Export / import plain `.json` save files from Settings or the title screen.
+- Phone-to-phone: SEND on one phone shows a QR code + code; RECEIVE on the other (same Wi-Fi).
+- If a save is damaged, the game loads the previous save or the newest folder backup instead.
+
+## Custom art
+Drop PNG sprite sheets into `app/src/main/assets/sprites/` (see the README there) to replace the
+code-drawn pixel art piece by piece.
