@@ -18,7 +18,21 @@ sealed class Step {
 }
 
 class Mob(val uid: Int, val def: MonsterDef, var x: Float, var plat: Int, var floor: Float) {
+    /** 0 normal, 1 elite, 2 mini-boss. */
+    var rank = 0
+    var title: String? = null
+    var maxHp = def.hp
+    var atkMul = 1.0
+    var sizeMul = 1f
+    var rewardMul = 1.0
+    var dropMul = 1.0
     var hp = def.hp
+    // behaviour state
+    var windup = 0f
+    var dash = 0f
+    var dashDir = 1f
+    var dive = 0f
+    var diving = false
     var dir = if (Random.nextBoolean()) 1f else -1f
     var wander = Random.nextFloat() * 2f + 0.5f
     var resting = false
@@ -32,9 +46,24 @@ class Mob(val uid: Int, val def: MonsterDef, var x: Float, var plat: Int, var fl
     var knock = 0f
     var spawnT = 0.4f
 
-    val y: Float get() = floor + if (def.flying) 34f + sin(anim * 3f) * 6f else 0f
-    val height: Float get() = 22f * def.size
+    val size: Float get() = def.size * sizeMul
+    val y: Float get() = floor + if (def.flying) (34f + sin(anim * 3f) * 6f) * (1f - dive) + 4f * dive else 0f
+    val height: Float get() = 22f * size
+
+    fun applyMods(m: MobMods, rankNo: Int, name: String?) {
+        rank = rankNo
+        title = name
+        maxHp = def.hp * m.hp
+        hp = maxHp
+        atkMul = m.atk
+        sizeMul = m.size
+        rewardMul = m.reward
+        dropMul = m.dropMult
+    }
 }
+
+/** A monster's projectile (spit, spores, acid). */
+class EnemyShot(var x: Float, val y: Float, val dir: Float, val dmg: Double, val color: Long, val floorY: Float, var life: Float = 2.5f)
 
 class Proj(
     var x: Float,
@@ -95,6 +124,7 @@ class GroundItem(
     val qty: Int,
     val color: Long,
     val src: String? = null,
+    val luck: Double = 1.0,
 ) {
     var vx = Random.nextFloat() * 70f - 35f
     var vy = 110f + Random.nextFloat() * 50f
@@ -123,6 +153,7 @@ class World(private val game: Game) {
     val fx = ArrayList<Fx>()
     val parts = ArrayList<Particle>()
     val lootLog = ArrayList<LootLine>()
+    val shots = ArrayList<EnemyShot>()
 
     // ---- skills & buffs ----
     val skillCd = HashMap<String, Float>()
@@ -137,6 +168,35 @@ class World(private val game: Game) {
 
     fun buff(key: String): Double = if ((buffs[key] ?: 0f) > 0f) buffAmt[key] ?: 0.0 else 0.0
     fun cdLeft(s: ActiveSkill): Float = skillCd[s.id] ?: 0f
+
+    /** Seconds left on an Elite Lure. */
+    var lureT = 0f
+
+    /** The 6 hotbar slots. While gathering they show your resource talents for that node instead. */
+    fun hotbar(): List<ActiveSkill?> {
+        val h = game.hero ?: return emptyList()
+        val node = gatherSkill()
+        if (node != null) {
+            val res = skillsFor(h).filter { it.res == node }
+            return List(HOTBAR_SLOTS) { res.getOrNull(it) }
+        }
+        return h.load.bar.map { id -> id?.let { ACTIVE_BY_ID[it] }?.takeIf { h.rank(it.id) > 0 } }
+    }
+
+    /** Skill of the node being gathered right now, or null. */
+    fun gatherSkill(): Skill? =
+        if (targetNode >= 0) map.nodes.getOrNull(targetNode)?.let { NODES[it.node]?.skill } else null
+
+    fun heal(frac: Double) {
+        val d = derived ?: return
+        val amt = d.maxHp * frac
+        hp = min(d.maxHp, hp + amt)
+        text(px, py + 50f, "+${amt.toInt()}", 0xFF4DFFA6)
+        bursts.add(Burst(px, py + 20f, 26f, 0xFF4DFFA6, 0.4f))
+    }
+
+    fun canSummonMini(): Boolean =
+        MINI_BOSSES.any { it.map == mapIdx } && mobs.none { it.rank == 2 && it.alive }
 
     // ---- hero body ----
     var px = 80f
@@ -199,6 +259,30 @@ class World(private val game: Game) {
     var bossDown = false
     val slamRange = 320f
 
+    // ---- measuring real play for accurate AFK ----
+    private var measKey: String? = null
+    private var measT = 0f
+    private var measCount = 0
+
+    private fun measure(dt: Float) {
+        val key = when {
+            targetNode >= 0 -> "gather:$mapIdx:$targetNode"
+            map.mobs.isNotEmpty() && !map.boss && (targetMob >= 0 || game.acc.autoFight) -> "fight:$mapIdx"
+            else -> null
+        }
+        if (key != measKey) { measKey = key; measT = 0f; measCount = 0 }
+        if (key == null) return
+        measT += dt
+        if (measT >= 60f) {
+            val h = game.hero ?: return
+            val rate = measCount / measT * 3600.0
+            val old = h.measured[key]
+            h.measured[key] = if (old == null) rate else old * 0.6 + rate * 0.4
+            measT = 0f
+            measCount = 0
+        }
+    }
+
     // ---- cached stats ----
     private var dCache: Derived? = null
     private var dT = 0f
@@ -225,7 +309,7 @@ class World(private val game: Game) {
         // anything still lying around gets scooped up so nothing is lost
         items.toList().forEach { collect(it, fx = false, force = true) }
         mapIdx = idx
-        mobs.clear(); projs.clear(); loots.clear(); bursts.clear(); texts.clear(); items.clear(); fx.clear(); parts.clear()
+        mobs.clear(); projs.clear(); loots.clear(); bursts.clear(); texts.clear(); items.clear(); fx.clear(); parts.clear(); shots.clear()
         game.acc.seenMaps.add(idx)
         plat = onPlat.coerceIn(0, map.all.size - 1)
         val p = map.all[plat]
@@ -240,16 +324,37 @@ class World(private val game: Game) {
         if (map.boss) {
             bossDown = false
             slamT = 6f; slamWarn = 0f; spawnT = 10f
-            mobs.add(Mob(nextUid++, MONSTERS.getValue("hive_queen"), map.width * 0.5f, 0, 0f).also { it.aggro = true })
+            val tier = QUEEN_TIERS[game.acc.queenTier.coerceIn(0, QUEEN_TIERS.size - 1)]
+            mobs.add(
+                Mob(nextUid++, MONSTERS.getValue("hive_queen"), map.width * 0.5f, 0, 0f).also {
+                    it.aggro = true
+                    it.applyMods(MobMods(tier.hp, tier.atk, 1f, tier.loot, tier.loot), 3, "Hive Queen · ${tier.name}")
+                },
+            )
         } else {
             val count = if (map.mobs.isEmpty()) 0 else map.maxMobs + game.acc.up("spawn")
             repeat(count) { spawnMob(mobFor(it)) }
         }
     }
 
+    /** Spawns this stage's mini-boss somewhere away from the hero. */
+    fun spawnMini() {
+        val mb = MINI_BOSSES.firstOrNull { it.map == mapIdx } ?: return
+        val def = MONSTERS[mb.monster] ?: return
+        val m = spawnMob(def)
+        m.applyMods(MINI, 2, mb.name)
+        m.aggro = false
+        fx.add(Fx(FxKind.SPAWN, m.x, m.floor, 1f, 0xFFFFD25A, 50f, 0.8f))
+        game.toast("${mb.name} has appeared!")
+        game.sound(Sfx.BOOM)
+        game.buzz(60)
+    }
+
+    private fun eliteChance(): Double = if (lureT > 0f) ELITE_CHANCE * 8 else ELITE_CHANCE
+
     private fun mobFor(i: Int): MonsterDef = MONSTERS.getValue(map.mobs[i % map.mobs.size])
 
-    private fun spawnMob(def: MonsterDef, at: Float? = null, onPlat: Int? = null) {
+    private fun spawnMob(def: MonsterDef, at: Float? = null, onPlat: Int? = null): Mob {
         val all = map.all
         val pi = onPlat ?: run {
             val total = all.sumOf { (it.x2 - it.x1 - 80f).coerceAtLeast(0f).toDouble() }
@@ -269,7 +374,10 @@ class World(private val game: Game) {
                 x = p.x1 + 40f + Random.nextFloat() * (p.x2 - p.x1 - 80f)
             }
         }
-        mobs.add(Mob(nextUid++, def, x.coerceIn(p.x1 + 14f, p.x2 - 14f), pi, p.y))
+        val m = Mob(nextUid++, def, x.coerceIn(p.x1 + 14f, p.x2 - 14f), pi, p.y)
+        if (!map.boss && Random.nextDouble() < eliteChance()) m.applyMods(ELITE, 1, "Elite ${def.name}")
+        mobs.add(m)
+        return m
     }
 
     // =================================================================
@@ -385,7 +493,7 @@ class World(private val game: Game) {
         var bestD = Float.MAX_VALUE
         for (m in mobs) {
             if (!m.alive) continue
-            val half = 14f * m.def.size + 12f
+            val half = 14f * m.size + 12f
             if (abs(m.x - wx) < half && wy > m.y - 12f && wy < m.y + m.height + 16f) {
                 val d = abs(m.x - wx) + abs(m.y + m.height / 2f - wy)
                 if (d < bestD) { bestD = d; hitMob = m }
@@ -453,6 +561,7 @@ class World(private val game: Game) {
         }
 
         hp = min(d.maxHp, hp + d.maxHp * d.regen * dt)
+        measure(dt)
         gelCd -= dt
         manualHold -= dt
         if (game.acc.autoGel && hp < d.maxHp * 0.35 && gelCd <= 0f) useGel(d)
@@ -480,7 +589,7 @@ class World(private val game: Game) {
         val m = if (targetMob >= 0) mobs.firstOrNull { it.uid == targetMob } else null
         when {
             m != null -> {
-                val reach = h.cls.range + 10f * m.def.size
+                val reach = h.cls.range + 10f * m.size
                 val ranged = h.cls != Cls.VANGUARD
                 val sameLevel = m.plat == plat || (ranged && mode == Mode.WALK && abs(m.floor - py) < 60f)
                 val dx = m.x - px
@@ -752,9 +861,10 @@ class World(private val game: Game) {
     fun castSkill(s: ActiveSkill): Boolean {
         val h = game.hero ?: return false
         val d = derived ?: return false
-        if (dead > 0f || mode != Mode.WALK || h.lvl < s.lvl || cdLeft(s) > 0f) return false
+        if (dead > 0f || mode != Mode.WALK || h.rank(s.id) <= 0 || cdLeft(s) > 0f) return false
         if (s.sub != null && h.sub != s.sub) return false
-        val base = d.dmg * (1.0 + buff("dmg")) * s.mult * d.skillMult
+        val power = talentPower(h, s)
+        val base = d.dmg * (1.0 + buff("dmg")) * s.mult * d.skillMult * power
         fun hit(m: Mob, forceCrit: Boolean = false) {
             val c = forceCrit || Random.nextDouble() < d.crit
             damageMob(h, d, m, base * (if (c) d.critDmg else 1.0) * (0.9 + Random.nextDouble() * 0.2), c)
@@ -765,9 +875,27 @@ class World(private val game: Game) {
         when (s.kind) {
             SkillKind.BUFF -> {
                 val key = s.buff ?: return false
+                if (s.res != null && s.res != Skill.SMITHING && gatherSkill() != s.res) return false
                 buffs[key] = s.buffDur
-                buffAmt[key] = s.buffAmt
+                // ranks and links make buffs stronger, but more gently than attacks
+                val amt = s.buffAmt * (1.0 + (power - 1.0) * 0.5)
+                buffAmt[key] = if (key == "guard") amt.coerceAtMost(0.8) else amt
                 fx.add(Fx(FxKind.AURA, px, py, 1f, s.color, 26f, s.buffDur))
+            }
+            SkillKind.GATHER -> {
+                val skill = gatherSkill() ?: return false
+                if (skill != s.res) return false
+                val spot = map.nodes[targetNode]
+                val node = NODES.getValue(spot.node)
+                if ((h.skillLvl[node.skill] ?: 1) < node.lvl) return false
+                nodeProgress[targetNode] += h.power(node.skill, d) * s.mult * power
+                val y0 = platY(spot.plat)
+                fx.add(Fx(FxKind.RIFT, spot.x - 6f, y0 + 14f, 1f, s.color, 26f, 0.4f))
+                repeat(8) {
+                    parts.add(Particle(spot.x - 6f, y0 + 14f, Random.nextFloat() * 160f - 80f, 80f + Random.nextFloat() * 90f, 0.5f, node.color, 1.8f, 500f, y0))
+                }
+                shake = 0.15f; shakePower = 2f
+                yieldNode(h, spot, node)
             }
             SkillKind.STRIKE -> {
                 val t = target ?: return false
@@ -787,7 +915,7 @@ class World(private val game: Game) {
             }
             SkillKind.AREA_SELF -> {
                 var any = false
-                for (m in mobs) if (m.alive && m.plat == plat && abs(m.x - px) <= s.radius + 10f * m.def.size) { hit(m); any = true }
+                for (m in mobs) if (m.alive && m.plat == plat && abs(m.x - px) <= s.radius + 10f * m.size) { hit(m); any = true }
                 if (!any && target == null) return false
                 fx.add(Fx(FxKind.CLEAVE, px, py + 18f, facing, s.color, s.radius, 0.45f))
             }
@@ -826,15 +954,26 @@ class World(private val game: Game) {
                 fx.add(Fx(FxKind.MUZZLE, px + facing * 19f, py + 21f, facing, 0xFFFFF0A0, 12f, 0.2f))
             }
         }
-        skillCd[s.id] = s.cd * (1f - d.cdr.toFloat())
+        skillCd[s.id] = talentCd(h, s, d.cdr)
         swing = 0.3f
         game.sound(Sfx.SKILL)
+        game.acc.bump("cast:any")
+        if (s.resource) game.acc.bump("cast:res")
         return true
     }
 
     private fun autoCast(h: Hero, d: Derived) {
-        for (s in skillsFor(h)) {
-            if (h.lvl < s.lvl || cdLeft(s) > 0f) continue
+        for (s in hotbar()) {
+            if (s == null || s.resource || cdLeft(s) > 0f) continue
+            if (s.kind == SkillKind.BUFF && (buffs[s.buff] ?: 0f) > 0f) continue
+            if (castSkill(s)) return
+        }
+    }
+
+    /** While gathering, fires ready resource talents for that node by themselves. */
+    private fun autoCastGather() {
+        for (s in hotbar()) {
+            if (s == null || cdLeft(s) > 0f) continue
             if (s.kind == SkillKind.BUFF && (buffs[s.buff] ?: 0f) > 0f) continue
             if (castSkill(s)) return
         }
@@ -842,11 +981,11 @@ class World(private val game: Game) {
 
     private fun useGel(d: Derived) {
         val id = when {
-            game.have("nano_gel") > 0 -> "nano_gel"
-            game.have("med_gel") > 0 -> "med_gel"
+            game.invCount("nano_gel") > 0 -> "nano_gel"
+            game.invCount("med_gel") > 0 -> "med_gel"
             else -> return
         }
-        game.spend(id, 1)
+        game.spendCarried(id, 1)
         val heal = d.maxHp * (item(id)?.heal ?: 0.4)
         hp = min(d.maxHp, hp + heal)
         gelCd = 4f
@@ -860,7 +999,7 @@ class World(private val game: Game) {
         val before = hp
         gelCd = 0f
         useGel(d)
-        if (hp == before) game.toast("No gels in cargo")
+        if (hp == before) game.toast("No gels in your inventory")
     }
 
     private fun attack(h: Hero, d: Derived, m: Mob) {
@@ -873,7 +1012,7 @@ class World(private val game: Game) {
                 game.sound(Sfx.SLASH)
                 if (Random.nextDouble() < d.cleave) {
                     for (o in mobs) {
-                        if (o.alive && o.plat == plat && abs(o.x - px) < h.cls.range + 26f * o.def.size) damageMob(h, d, o, dmg, crit)
+                        if (o.alive && o.plat == plat && abs(o.x - px) < h.cls.range + 26f * o.size) damageMob(h, d, o, dmg, crit)
                     }
                     fx.add(Fx(FxKind.CLEAVE, px, py + 18f, facing, h.cls.color, 44f, 0.35f))
                 } else {
@@ -885,6 +1024,11 @@ class World(private val game: Game) {
             Cls.GUNSLINGER -> {
                 game.sound(Sfx.SHOOT)
                 projs.add(Proj(px + facing * 18f, py + 21f, m.uid, dmg, crit, h.cls.color, 0f, 640f))
+                if (d.chain > 0 && Random.nextDouble() < d.chain) {
+                    mobs.filter { it.alive && it.uid != m.uid && abs(it.x - px) < h.cls.range + 60f && abs(it.floor - py) < 60f }
+                        .minByOrNull { abs(it.x - m.x) }
+                        ?.let { o -> projs.add(Proj(px + facing * 18f, py + 23f, o.uid, dmg * 0.8, crit, 0xFF9AE8FF, 0f, 700f)) }
+                }
                 fx.add(Fx(FxKind.MUZZLE, px + facing * 19f, py + 21f, facing, 0xFFFFF0A0, 9f, 0.12f))
                 // ejected shell casing
                 parts.add(Particle(px + facing * 6f, py + 22f, -facing * (40f + Random.nextFloat() * 30f), 90f, 0.6f, 0xFFFFD25A, 1.4f, 500f, py))
@@ -892,6 +1036,9 @@ class World(private val game: Game) {
             Cls.VOIDMAGE -> {
                 game.sound(Sfx.CAST)
                 projs.add(Proj(px + facing * 8f, py + 36f, m.uid, dmg, crit, h.cls.color, d.aoe, 380f))
+                if (d.echo > 0 && Random.nextDouble() < d.echo) {
+                    projs.add(Proj(px - facing * 6f, py + 44f, m.uid, dmg * 0.6, crit, 0xFFFF8AE6, d.aoe, 300f))
+                }
                 fx.add(Fx(FxKind.CAST, px, py + 2f, facing, h.cls.color, 22f, 0.4f))
             }
         }
@@ -912,7 +1059,7 @@ class World(private val game: Game) {
                 it.remove()
                 if (p.aoe > 0f) {
                     for (o in mobs) {
-                        if (o.alive && abs(o.x - m.x) <= p.aoe + 8f * o.def.size && abs(o.y - m.y) < 50f) damageMob(h, d, o, p.dmg, p.crit)
+                        if (o.alive && abs(o.x - m.x) <= p.aoe + 8f * o.size && abs(o.y - m.y) < 50f) damageMob(h, d, o, p.dmg, p.crit)
                     }
                     fx.add(Fx(FxKind.RIFT, m.x, ty, 1f, p.color, p.aoe, 0.5f))
                 } else {
@@ -938,7 +1085,7 @@ class World(private val game: Game) {
     }
 
     private fun dropItem(m: Mob, id: String, qty: Int, color: Long) {
-        items.add(GroundItem(m.x, m.y + 8f, m.floor, m.plat, id, qty, color, if (id == CREDITS_ID) null else m.def.id))
+        items.add(GroundItem(m.x, m.y + 8f, m.floor, m.plat, id, qty, color, if (id == CREDITS_ID) null else m.def.id, if (m.rank > 0) 2.0 else 1.0))
         if (items.size > 60) collect(items.first(), fx = false, force = true)
     }
 
@@ -947,31 +1094,68 @@ class World(private val game: Game) {
         m.respawn = 3.5f * (1f - 0.12f * game.acc.up("respawn"))
         if (targetMob == m.uid) targetMob = -1
         val acc = game.acc
-        val xp = m.def.xp * d.xpMult * (if (flareActive()) 2.0 else 1.0)
+        if (m.rank == 2) m.respawn = 1e9f
+        val xp = m.def.xp * m.rewardMul * d.xpMult * (if (flareActive()) 2.0 else 1.0)
         val ups = h.addXp(xp)
         game.sound(Sfx.DEATH)
         text(m.x, m.y + m.height + 18f, "+${fmt(xp)} XP", 0xFFB57BFF)
         if (ups > 0) levelUp(h)
         val bounty = if (m.uid == markedUid) 3.0 else 1.0
-        val cr = (m.def.credits * d.creditMult * bounty * (0.8 + Random.nextDouble() * 0.4)).toInt().coerceAtLeast(1)
-        if (Random.nextDouble() < SHARD_CHANCE * d.shardMult * d.drop * (if (m.def.boss) 40.0 else 1.0)) {
-            game.addShards(m.def.id, 1)
-            text(m.x, m.y + m.height + 30f, "+1 ${m.def.name} Shard", 0xFF7DF9FF, true)
-            logLoot("shard:${m.def.id}", 1)
+        val cr = (m.def.credits * m.rewardMul * d.creditMult * bounty * (0.8 + Random.nextDouble() * 0.4)).toInt().coerceAtLeast(1)
+        val shardRoll = SHARD_CHANCE * d.shardMult * d.drop * when {
+            m.def.boss -> 40.0
+            m.rank == 1 -> 5.0
+            else -> 1.0
+        }
+        val shards = (if (m.rank == 2) 2 else 0) + if (Random.nextDouble() < shardRoll) 1 else 0
+        if (shards > 0) {
+            game.addShards(m.def.id, shards)
+            text(m.x, m.y + m.height + 30f, "+$shards ${m.def.name} Shard", 0xFF7DF9FF, true)
+            logLoot("shard:${m.def.id}", shards)
         }
         dropItem(m, CREDITS_ID, cr, 0xFFFFD25A)
         for (dr in m.def.drops) {
-            if (Random.nextDouble() < dr.chance * d.drop) {
+            if (Random.nextDouble() < dr.chance * d.drop * m.dropMul) {
                 val idef = item(dr.item) ?: continue
                 dropItem(m, dr.item, 1, idef.color)
             }
         }
+        if (m.rank == 2) {
+            // mini-bosses always drop a piece of rolled gear around their level
+            val pool = ITEMS.values.filter { it.slot != null && it.lvl <= m.def.lvl + 2 && it.lvl >= m.def.lvl - 10 && !it.id.startsWith("queen") && (it.cls == null || it.cls == h.cls) }
+            if (pool.isNotEmpty()) {
+                val g = pool.random()
+                dropItem(m, g.id, 1, g.color)
+            }
+            // trophy for set emblems / relics / class weapons, plus a shot at tomes, tokens and set pieces
+            trophyFor(mapIdx)?.let { dropItem(m, it, 1, item(it)?.color ?: 0xFFFFD25A) }
+            if (Random.nextDouble() < 0.15 * d.drop) TOME_FOR_CLASS[h.cls]?.let { dropItem(m, it, 1, item(it)?.color ?: 0xFFFFFFFF) }
+            if (Random.nextDouble() < 0.10 * d.drop) dropItem(m, "respec_token", 1, 0xFFFF8AE6)
+            setForStage(mapIdx)?.let { st ->
+                if (Random.nextDouble() < 0.20 * d.drop) {
+                    val pid = st.pieces[Random.nextInt(2)]
+                    dropItem(m, pid, 1, st.color)
+                }
+            }
+            acc.bump("kill:mini")
+            text(m.x, m.y + m.height + 44f, "${m.title} defeated!", 0xFFFFD25A, true)
+            game.toast("${m.title} defeated!")
+            shake = 0.4f; shakePower = 4f
+        }
+        if (map.mobs.isNotEmpty() && m.rank != 2) {
+            acc.bump("mini:$mapIdx")
+            if (acc.counter("mini:$mapIdx") >= MINI_EVERY && mobs.none { it.rank == 2 && it.alive }) {
+                acc.counters["mini:$mapIdx"] = 0L
+                spawnMini()
+            }
+        }
         acc.mapKills[mapIdx] = acc.mapKills[mapIdx] + 1
+        if (m.rank == 0 && measKey?.startsWith("fight") == true) measCount++
         acc.monsterKills[m.def.id] = (acc.monsterKills[m.def.id] ?: 0) + 1
         acc.bump("kill:${m.def.id}")
         acc.bump("kill:any")
         // death animation
-        fx.add(Fx(FxKind.POOF, m.x, m.y + m.height / 2f, m.dir, m.def.color, 16f * m.def.size, 0.45f))
+        fx.add(Fx(FxKind.POOF, m.x, m.y + m.height / 2f, m.dir, m.def.color, 16f * m.size, 0.45f))
         repeat(10) {
             parts.add(
                 Particle(
@@ -983,12 +1167,17 @@ class World(private val game: Game) {
         if (m.def.boss) {
             bossDown = true
             acc.queenKills++
-            dropItem(m, "queen_jelly", 2, 0xFFFF5BE1)
-            if (Random.nextDouble() < 0.25 * d.drop) {
+            acc.queenBest = max(acc.queenBest, acc.queenTier)
+            val loot = m.dropMul
+            dropItem(m, "queen_jelly", (2 * loot).toInt(), 0xFFFF5BE1)
+            if (Random.nextDouble() < 0.25 * d.drop * loot) {
                 val w = weaponId("queen", h.cls)
                 dropItem(m, w, 1, 0xFFFF5BE1)
             }
-            if (Random.nextDouble() < 0.15 * d.drop) dropItem(m, "queen_crown", 1, 0xFFFF5BE1)
+            if (Random.nextDouble() < 0.15 * d.drop * loot) dropItem(m, "queen_crown", 1, 0xFFFF5BE1)
+            if (Random.nextDouble() < 0.15 * d.drop * loot) dropItem(m, "queen_helm", 1, 0xFFFF5BE1)
+            if (Random.nextDouble() < 0.12 * d.drop * loot) dropItem(m, "queen_mantle", 1, 0xFFFF5BE1)
+            if (Random.nextDouble() < 0.30 * loot) dropItem(m, "tome_grand", 1, 0xFFFF5BE1)
             for (o in mobs) if (o.alive) { o.alive = false; o.respawn = 9999f }
             text(m.x, 150f, "HIVE QUEEN DEFEATED", 0xFFFF5BE1, true)
             bursts.add(Burst(m.x, 40f, 200f, 0xFFFF5BE1, 1.2f))
@@ -1026,18 +1215,46 @@ class World(private val game: Game) {
         repeat(3) {
             parts.add(Particle(spot.x - 6f, y0 + 14f, Random.nextFloat() * 90f - 60f, 60f + Random.nextFloat() * 70f, 0.45f, node.color, 1.6f, 500f, y0))
         }
+        yieldNode(h, spot, node)
+        if (game.autoSkills && targetNode >= 0) autoCastGather()
+    }
+
+    /** Turns gathered progress into items (shared by normal swings and resource talents). */
+    private fun yieldNode(h: Hero, spot: NodeSpot, node: NodeDef) {
+        if (targetNode < 0) return
+        val y0 = platY(spot.plat)
         var n = 0
-        while (nodeProgress[targetNode] >= node.hardness && n < 5) {
+        while (nodeProgress[targetNode] >= node.hardness && n < 12) {
             nodeProgress[targetNode] -= node.hardness
             n++
         }
+        // Prospector's Eye / Overgrowth: extra copies
+        val extra = buff("yield:${node.skill.name}")
+        if (n > 0 && extra > 0) {
+            val whole = (n * extra).toInt()
+            n += whole + if (Random.nextDouble() < n * extra - whole) 1 else 0
+        }
         if (n > 0) {
+            // rare finds: gems from veins, Tomes of Trades from anything
+            val gem = when (node.item) {
+                "copper_ore", "iron_ore" -> "amber"
+                "prism_shard" -> "opal"
+                "void_ore" -> "void_pearl"
+                else -> null
+            }
+            if (gem != null && Random.nextDouble() < 0.012 * n) {
+                if (game.stash(h, gem, 1) == 0) { logLoot(gem, 1); text(spot.x, y0 + 70f, "Found ${item(gem)?.name}!", item(gem)?.color ?: 0xFFFFFFFF, true) }
+            }
+            if (Random.nextDouble() < 0.0015 * n) {
+                if (game.stash(h, "tome_trades", 1) == 0) { logLoot("tome_trades", 1); text(spot.x, y0 + 70f, "Found a Tome of Trades!", 0xFF5AFF8A, true) }
+            }
             val left = game.stash(h, node.item, n)
             if (left > 0) {
                 game.toast("Inventory full! Deposit at the Landing Zone storage.")
                 targetNode = -1
                 return
             }
+            measCount += n
             game.acc.bump("gather:${node.item}", n.toLong())
             game.acc.bump("gather:any", n.toLong())
             logLoot(node.item, n)
@@ -1069,17 +1286,19 @@ class World(private val game: Game) {
             acc.seenItems.add(g.id)
             if (fx) game.sound(Sfx.COIN)
         } else {
-            val left = if (h != null) game.stash(h, g.id, g.qty) else g.qty
-            if (left > 0) {
-                if (!force) {
-                    if (fullToastCd <= 0f) {
-                        fullToastCd = 4f
-                        game.toast("Inventory full! Deposit at the Landing Zone storage.")
-                    }
-                    return false
+            // gear drops become rolled instances the moment you pick them up
+            val isGear = item(g.id)?.slot != null && '#' !in g.id
+            val fits = h != null && (h.inv.size < game.invCap() || (!isGear && h.inv.containsKey(g.id)))
+            if (!fits && !force) {
+                if (fullToastCd <= 0f) {
+                    fullToastCd = 4f
+                    game.toast("Inventory full! Deposit at the Landing Zone storage.")
                 }
-                acc.add(g.id, left)
+                return false
             }
+            val pickId = if (isGear) game.mintGear(g.id, roll = true, luck = g.luck) else g.id
+            val left = if (h != null && fits) game.stash(h, pickId, g.qty) else g.qty
+            if (left > 0) acc.add(pickId, left)
             g.src?.let { acc.seenDrops.getOrPut(it) { HashSet() }.add(g.id) }
             val d = item(g.id)
             if (d != null && d.type == ItemType.GEAR) game.toast("Looted ${d.name}!")
@@ -1122,18 +1341,21 @@ class World(private val game: Game) {
     private fun updateMobs(dt: Float, d: Derived) {
         for (m in mobs) {
             if (!m.alive) {
-                if (m.def.boss) continue
+                if (m.def.boss || m.rank == 2) continue
                 m.respawn -= dt
                 if (m.respawn <= 0f) {
                     m.alive = true
-                    m.hp = m.def.hp
+                    if (Random.nextDouble() < eliteChance()) m.applyMods(ELITE, 1, "Elite ${m.def.name}")
+                    else m.applyMods(NORMAL_MODS, 0, null)
+                    m.hp = m.maxHp
                     m.aggro = false
+                    m.windup = 0f; m.dash = 0f; m.dive = 0f; m.diving = false
                     val p = map.all[m.plat]
                     m.x = p.x1 + 30f + Random.nextFloat() * (p.x2 - p.x1 - 60f)
                     if (m.plat == plat && abs(m.x - px) < 120f) m.x = if (px < (p.x1 + p.x2) / 2f) p.x2 - 30f else p.x1 + 30f
                     m.atkCd = 1.5f
                     m.spawnT = 0.4f
-                    fx.add(Fx(FxKind.SPAWN, m.x, m.floor, 1f, m.def.color, 18f * m.def.size, 0.4f))
+                    fx.add(Fx(FxKind.SPAWN, m.x, m.floor, 1f, m.def.color, 18f * m.size, 0.4f))
                 }
                 continue
             }
@@ -1145,11 +1367,17 @@ class World(private val game: Game) {
             val p = map.all[m.plat]
             val samePlat = m.plat == plat && mode == Mode.WALK && dead <= 0f
             val dx = px - m.x
-            val contact = 14f + 12f * m.def.size
-            if (m.aggro && samePlat) {
-                if (abs(dx) > contact - 4f) m.x += sign(dx) * m.def.speed * 1.2f * dt
+            val contact = 14f + 12f * m.size
+            val atk = m.def.atk * m.atkMul
+            if (m.def.boss) {
+                // the Queen lumbers toward you; her attacks live in bossLogic
+                if (m.aggro && samePlat && abs(dx) > contact) m.x += sign(dx) * m.def.speed * dt
                 m.dir = if (dx >= 0) 1f else -1f
+            } else if (m.aggro && samePlat) {
+                behave(m, d, dt, dx, contact, atk)
             } else {
+                m.windup = 0f; m.dash = 0f
+                m.dive = max(0f, m.dive - dt * 2f)
                 m.wander -= dt
                 if (m.wander <= 0f) {
                     m.resting = Random.nextFloat() < 0.35f
@@ -1158,21 +1386,139 @@ class World(private val game: Game) {
                 }
                 if (!m.resting) m.x += m.dir * m.def.speed * 0.5f * dt
             }
-            if (m.x < p.x1 + 14f) { m.x = p.x1 + 14f; m.dir = 1f }
-            if (m.x > p.x2 - 14f) { m.x = p.x2 - 14f; m.dir = -1f }
-            if (m.aggro && samePlat && abs(dx) < contact && m.atkCd <= 0f && !m.def.boss) {
-                m.atkCd = 1.6f
-                hurtPlayer(mitigate(m.def.atk, d.def) * (0.85 + Random.nextDouble() * 0.3))
-            }
+            if (m.x < p.x1 + 14f) { m.x = p.x1 + 14f; m.dir = 1f; m.dash = 0f }
+            if (m.x > p.x2 - 14f) { m.x = p.x2 - 14f; m.dir = -1f; m.dash = 0f }
         }
+        updateShots(d, dt)
         val q = queen
         if (q != null && q.alive && dead <= 0f) bossLogic(q, d, dt) else slamWarn = 0f
+    }
+
+    /** Aggro'd monster behaviour by AI type. Every attack has a visible wind-up ("!"). */
+    private fun behave(m: Mob, d: Derived, dt: Float, dx: Float, contact: Float, atk: Double) {
+        val dist = abs(dx)
+        val face = if (dx >= 0) 1f else -1f
+        when (m.def.ai) {
+            Ai.WALK -> {
+                if (m.windup <= 0f && dist > contact - 4f) m.x += face * m.def.speed * 1.2f * dt
+                m.dir = face
+                meleeWindup(m, d, dt, dist < contact, atk, 0.3f, 1.6f)
+            }
+            Ai.RANGED -> {
+                m.dir = face
+                if (m.windup <= 0f) {
+                    when {
+                        dist < 80f -> m.x -= face * m.def.speed * dt
+                        dist > 150f -> m.x += face * m.def.speed * 1.1f * dt
+                    }
+                }
+                if (m.windup > 0f) {
+                    m.windup -= dt
+                    if (m.windup <= 0f) {
+                        shots.add(EnemyShot(m.x + face * 10f * m.size, m.floor + 14f * m.size, face, atk, m.def.color, m.floor))
+                        game.sound(Sfx.SHOOT)
+                    }
+                } else if (m.atkCd <= 0f && dist < 220f) {
+                    m.atkCd = 2.4f
+                    m.windup = 0.5f
+                }
+                meleeWindup(m, d, dt, dist < contact, atk * 0.6, 0.3f, 1.8f, windupOnly = false, ownWindup = false)
+            }
+            Ai.CHARGER -> {
+                if (m.dash > 0f) {
+                    m.dash -= dt
+                    m.x += m.dashDir * m.def.speed * 4.5f * dt
+                    if (dist < contact) {
+                        m.dash = 0f
+                        hurtPlayer(mitigate(atk * 1.4, d.def))
+                        m.knock = 0.18f
+                    }
+                } else if (m.windup > 0f) {
+                    m.windup -= dt
+                    if (m.windup <= 0f) {
+                        m.dash = 0.5f
+                        m.dashDir = face
+                    }
+                } else {
+                    m.dir = face
+                    if (m.atkCd <= 0f && dist < 170f && dist > contact) {
+                        m.atkCd = 3f
+                        m.windup = 0.6f
+                    } else if (dist > contact - 4f) {
+                        m.x += face * m.def.speed * 0.9f * dt
+                    }
+                    if (dist < contact && m.atkCd <= 1.4f) {
+                        m.atkCd = 1.6f
+                        hurtPlayer(mitigate(atk, d.def) * (0.85 + Random.nextDouble() * 0.3))
+                    }
+                }
+            }
+            Ai.DIVER -> {
+                m.dir = face
+                if (m.diving) {
+                    m.dive = min(1f, m.dive + dt * 2.5f)
+                    if (m.dive >= 1f) {
+                        if (dist < contact + 6f) hurtPlayer(mitigate(atk * 1.2, d.def))
+                        m.diving = false
+                    }
+                } else {
+                    m.dive = max(0f, m.dive - dt * 1.5f)
+                    if (m.windup > 0f) {
+                        m.windup -= dt
+                        if (m.windup <= 0f) m.diving = true
+                    } else if (m.atkCd <= 0f && dist < 60f) {
+                        m.atkCd = 2.8f
+                        m.windup = 0.45f
+                    }
+                    if (dist > 20f) m.x += face * m.def.speed * 1.1f * dt
+                }
+            }
+        }
+    }
+
+    /** Close-range bump attack with a short telegraph. */
+    private fun meleeWindup(
+        m: Mob, d: Derived, dt: Float, inRange: Boolean, atk: Double, wind: Float, cd: Float,
+        windupOnly: Boolean = false, ownWindup: Boolean = true,
+    ) {
+        if (!ownWindup) {
+            if (inRange && m.atkCd <= 0f) {
+                m.atkCd = cd
+                hurtPlayer(mitigate(atk, d.def) * (0.85 + Random.nextDouble() * 0.3))
+            }
+            return
+        }
+        if (m.windup > 0f) {
+            m.windup -= dt
+            if (m.windup <= 0f && inRange && !windupOnly) {
+                hurtPlayer(mitigate(atk, d.def) * (0.85 + Random.nextDouble() * 0.3))
+            }
+        } else if (inRange && m.atkCd <= 0f) {
+            m.atkCd = cd
+            m.windup = wind
+        }
+    }
+
+    private fun updateShots(d: Derived, dt: Float) {
+        var i = shots.size - 1
+        while (i >= 0) {
+            val s = shots[i]
+            s.life -= dt
+            s.x += s.dir * 170f * dt
+            val hit = dead <= 0f && mode == Mode.WALK && abs(py - s.floorY) < 30f && abs(s.x - px) < 10f
+            if (hit) {
+                hurtPlayer(mitigate(s.dmg, d.def))
+                fx.add(Fx(FxKind.SPARK, s.x, s.y, s.dir, s.color, 10f, 0.2f))
+            }
+            if (hit || s.life <= 0f || s.x < 0f || s.x > map.width) shots.removeAt(i)
+            i--
+        }
     }
 
     private fun bossLogic(q: Mob, d: Derived, dt: Float) {
         if (plat == 0 && mode == Mode.WALK && abs(px - q.x) < 50f && q.atkCd <= 0f) {
             q.atkCd = 1.8f
-            hurtPlayer(mitigate(q.def.atk, d.def))
+            hurtPlayer(mitigate(q.def.atk * q.atkMul, d.def))
         }
         if (slamWarn > 0f) {
             slamWarn -= dt
@@ -1182,7 +1528,7 @@ class World(private val game: Game) {
                 game.sound(Sfx.BOOM)
                 game.buzz(80)
                 if (plat == 0 && mode != Mode.CLIMB && py < 20f && abs(px - q.x) < slamRange) {
-                    hurtPlayer(mitigate(q.def.atk * 3.5, d.def))
+                    hurtPlayer(mitigate(q.def.atk * q.atkMul * 3.5, d.def))
                 }
                 slamT = 7f
             }
@@ -1235,6 +1581,7 @@ class World(private val game: Game) {
         }
         for (k in skillCd.keys.toList()) skillCd[k] = max(0f, (skillCd[k] ?: 0f) - dt)
         for (k in buffs.keys.toList()) buffs[k] = max(0f, (buffs[k] ?: 0f) - dt)
+        lureT = max(0f, lureT - dt)
         var i = texts.size - 1
         while (i >= 0) {
             val t = texts[i]; t.life -= dt; t.y += 30f * dt

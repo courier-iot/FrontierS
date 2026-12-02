@@ -18,6 +18,7 @@ import com.courieriot.frontier.game.AfkReport
 import com.courieriot.frontier.game.Game
 import com.courieriot.frontier.game.LoginReward
 import com.courieriot.frontier.game.Save
+import com.courieriot.frontier.game.ContentIO
 import com.courieriot.frontier.game.Sfx
 import com.courieriot.frontier.game.StationKind
 import com.courieriot.frontier.game.claimAllAfkSafe
@@ -39,11 +40,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 enum class Tab(val label: String) {
-    GEAR("GEAR"), STATS("STATS"), TALENTS("TALENTS"), SKILLS("SKILLS"), FORGE("FORGE"), SHOP("TRADER"),
+    GEAR("GEAR"), STATS("STATS"), ABILITIES("ABILITIES"), FORGE("FORGE"), SHOP("TRADER"),
     QUESTS("QUESTS"), CODEX("SHARDS"), MAP("MAP"), CREW("CREW")
 }
 
 enum class Screen { TITLE, GAME }
+
+/** Menus that only open by walking up to their building in the Landing Zone. */
+val TOWN_ONLY = setOf(Tab.FORGE, Tab.SHOP)
+
+const val CONTENT_FILE = "frontier-content.json"
 
 class GameVM(app: Application) : AndroidViewModel(app) {
     private val ctx: Context get() = getApplication()
@@ -74,6 +80,8 @@ class GameVM(app: Application) : AndroidViewModel(app) {
     var notice by mutableStateOf<String?>(null)
     var gearChest by mutableStateOf(false)
     var advancing by mutableStateOf(false)
+    var forgeTab by mutableIntStateOf(0)
+    var upgradeSel by mutableStateOf<String?>(null)
 
     // transfer
     var sendCode by mutableStateOf<String?>(null)
@@ -100,12 +108,41 @@ class GameVM(app: Application) : AndroidViewModel(app) {
 
     init {
         Backups.migrate(app)
+        loadContent()
         slot = settings.lastSlot.coerceIn(1, Backups.SLOTS)
         importSlot = slot
         SpriteSheets.load(app)
         applySettings()
         audio.start()
         catchUpBackup()
+    }
+
+    // =================================================================
+    //  game content (data files)
+    // =================================================================
+
+    /**
+     * Loads game content: a "frontier-content.json" in the backup folder overrides the built-in
+     * assets/content/world1.json, so balance can be tweaked without rebuilding the app.
+     */
+    private fun loadContent() {
+        val builtin = runCatching { ctx.assets.open("content/world1.json").bufferedReader().use { it.readText() } }.getOrNull()
+        val override = runCatching { Backups.readFolderFile(ctx, CONTENT_FILE) }.getOrNull()
+        if (override != null) {
+            val err = ContentIO.load(override)
+            if (err == null) {
+                notice = "Loaded custom game content from your backup folder ($CONTENT_FILE)."
+                return
+            }
+            notice = "Your $CONTENT_FILE couldn't be used, so the built-in content was loaded.\n$err"
+        }
+        if (builtin != null) ContentIO.load(builtin)?.let { notice = "Built-in content problem: $it (using defaults)" }
+    }
+
+    fun exportContent() {
+        val ok = runCatching { Backups.writeFolderFile(ctx, CONTENT_FILE, ContentIO.exportText()) }.getOrDefault(false)
+        notice = if (ok) "Wrote $CONTENT_FILE to your backup folder. Edit it and restart the game to use your changes. Delete it to go back to normal."
+        else "Pick a backup folder first (Settings → Backups)."
     }
 
     // =================================================================
@@ -319,6 +356,8 @@ class GameVM(app: Application) : AndroidViewModel(app) {
             m.cave -> 2
             else -> 1
         }
+        // the Forge and Trader are buildings: their menus close once you leave town
+        if (panel in TOWN_ONLY && !game.world.map.town) panel = null
         game.openStation?.let {
             game.openStation = null
             when (it) {
@@ -379,6 +418,10 @@ class GameVM(app: Application) : AndroidViewModel(app) {
         audio.play(Sfx.UI)
         if (t == Tab.MAP) {
             worldMap = true
+            return
+        }
+        if (t in TOWN_ONLY && !game.world.map.town) {
+            game.toast("Visit the ${if (t == Tab.FORGE) "Forge" else "Trader"} in the Landing Zone")
             return
         }
         if (t == Tab.GEAR) gearChest = false

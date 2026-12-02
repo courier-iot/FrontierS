@@ -24,6 +24,7 @@ class Settings(context: Context) {
     var backupUri by mutableStateOf(p.getString("backupUri", null))
     var lastBackup by mutableLongStateOf(p.getLong("lastBackup", 0L))
     var lastSlot by mutableStateOf(p.getInt("lastSlot", 1))
+    var devMode by mutableStateOf(p.getBoolean("devMode", false))
 
     fun save() {
         p.edit()
@@ -40,6 +41,7 @@ class Settings(context: Context) {
             .putString("backupUri", backupUri)
             .putLong("lastBackup", lastBackup)
             .putInt("lastSlot", lastSlot)
+            .putBoolean("devMode", devMode)
             .apply()
     }
 

@@ -25,8 +25,18 @@ class AfkReport(
     val empty: Boolean get() = xp < 1 && credits < 1 && items.isEmpty() && skillXp < 1
 }
 
+const val SIM_STEP = 1f / 60f
+
 class Game {
     var acc = Account()
+        set(v) {
+            field = v
+            GearReg.map = v.gear
+        }
+
+    init {
+        GearReg.map = acc.gear
+    }
     val world = World(this)
     var dirty = false
     var toastMsg: String? = null
@@ -36,7 +46,10 @@ class Game {
     /** Gameplay toggles mirrored from the settings screen. */
     var autoDeposit = true
     var autoSkills = true
+    /** Last item touched by the enhancer (its id can change when a plain item becomes an instance). */
+    var lastEnhanced: String? = null
     private var tickT = 0f
+    private var simAcc = 0f
     var toastT = 0f
     val pendingReports = mutableListOf<AfkReport>()
 
@@ -59,8 +72,18 @@ class Game {
         if (tickT <= 0f) {
             tickT = 1f
             tickRefinery()
+            recomputeBoosts()
+            tickEffects()
         }
-        world.step(dt)
+        // fixed 60 Hz simulation: identical behaviour on every phone and frame rate
+        simAcc += dt
+        var n = 0
+        while (simAcc >= SIM_STEP && n < 6) {
+            world.step(SIM_STEP)
+            simAcc -= SIM_STEP
+            n++
+        }
+        if (n == 6) simAcc = 0f
         if (toastT > 0f) {
             toastT -= dt
             if (toastT <= 0f) toastMsg = null
@@ -74,6 +97,11 @@ class Game {
         parkActive()
         val h = Hero(name.ifBlank { cls.title }.take(14), cls)
         h.equip[Slot.WEAPON] = weaponId("copper", cls)
+        // every starfarer starts with rank 1 of their first attack, already on the hotbar
+        talentsFor(h).firstOrNull { it.cls == cls && it.lvl <= 1 }?.let { s ->
+            for (l in h.loadouts) { l.ranks[s.id] = 1; l.bar[0] = s.id }
+            h.talentPtsEarned = 1
+        }
         val first = acc.heroes.isEmpty()
         acc.heroes.add(h)
         if (first) {
@@ -142,12 +170,12 @@ class Game {
         val m = MAPS[i]
         return when {
             !mapUnlocked(i) -> "${m.name} locked: ${unlockText(i)}"
-            i == BOSS_MAP && have("hive_sigil") == 0 -> "Need a Hive Sigil (craft it at the Forge)"
+            i == BOSS_MAP && invCount("hive_sigil") == 0 -> "Carry a Hive Sigil to enter (craft it at the Forge)"
             else -> ""
         }
     }
 
-    fun canTravel(i: Int): Boolean = mapUnlocked(i) && (i != BOSS_MAP || have("hive_sigil") > 0 || world.mapIdx == BOSS_MAP)
+    fun canTravel(i: Int): Boolean = mapUnlocked(i) && (i != BOSS_MAP || invCount("hive_sigil") > 0 || world.mapIdx == BOSS_MAP)
 
     /** Teleports are free to the Landing Zone; everywhere else costs one charge. */
     fun teleportCost(i: Int): Int = if (i == TOWN) 0 else 1
@@ -178,7 +206,7 @@ class Game {
         if (i == world.mapIdx) return true
         if (!canTravel(i)) return false
         if (i == BOSS_MAP) {
-            spend("hive_sigil", 1)
+            spendCarried("hive_sigil", 1)
             toast("The Hive Sigil dissolves... the Queen awakens!")
         }
         world.enter(i, x)
@@ -213,29 +241,6 @@ class Game {
         h.statPts = 0
         dirty = true
     }
-
-    fun addTalent(id: String, n: Int = 1) {
-        val h = hero ?: return
-        val t = TALENT_BY_ID[id] ?: return
-        if (t.cls != null && t.cls != h.cls) return
-        val k = min(n, min(h.talentPts, t.max - h.talent(id)))
-        if (k <= 0) return
-        h.talents[id] = h.talent(id) + k
-        h.talentPts -= k
-        dirty = true
-    }
-
-    fun resetTalents() {
-        val h = hero ?: return
-        val cost = talentResetCost(h)
-        if (acc.credits < cost) { toast("Need ${fmt(cost)} credits"); return }
-        acc.credits -= cost
-        h.talentPts += h.talents.values.sum()
-        h.talents.clear()
-        dirty = true
-    }
-
-    fun talentResetCost(h: Hero): Double = 50.0 * h.lvl
 
     // ---------------- items ----------------
 
@@ -287,7 +292,8 @@ class Game {
         val k = min(n, owned)
         if (k <= 0) return
         if (fromChest) acc.take(id, k) else if (k == owned) h.inv.remove(id) else h.inv[id] = owned - k
-        acc.credits += d.value.toDouble() * k
+        acc.credits += gearValue(id) * k
+        cleanupGear(id)
         sound(Sfx.COIN)
         dirty = true
     }
@@ -300,14 +306,14 @@ class Game {
         var made = 0
         var bonus = 0
         var ups = 0
-        val chance = h.power(Skill.SMITHING)
+        val chance = (h.power(Skill.SMITHING) + world.buff("forge")).coerceAtMost(0.9)
         repeat(times) {
             if (!canCraft(r)) return@repeat
             r.cost.forEach { (id, n) -> spend(id, n) }
             acc.credits -= r.credits
             var q = r.qty
             if (Random.nextDouble() < chance) { q += r.qty; bonus += r.qty }
-            give(r.out, q)
+            giveGear(r.out, q, roll = true)
             acc.bump("forge:${r.out}", q.toLong())
             acc.bump("forge:any", q.toLong())
             made += q
@@ -350,12 +356,16 @@ class Game {
     fun afkRatePerHour(h: Hero): String {
         val d = h.derived()
         return when (h.activity) {
-            Activity.FIGHT -> "${fmt(fightRate(h, h.map, d) * d.afk)} kills/hr"
+            Activity.FIGHT -> {
+                val m = h.measured["fight:${h.map}"]
+                "${fmt((m ?: fightRate(h, h.map, d)) * d.afk)} kills/hr" + if (m != null) " (measured)" else " (est.)"
+            }
             Activity.GATHER -> {
                 val spot = MAPS[h.map].nodes.getOrNull(h.nodeIdx) ?: return "-"
                 val node = NODES.getValue(spot.node)
-                val perHr = 3600.0 / 1.1 * h.power(node.skill, d) / node.hardness * d.afk
-                "${fmt(perHr)} ${item(node.item)?.name}/hr"
+                val m = h.measured["gather:${h.map}:${h.nodeIdx}"]
+                val perHr = (m ?: (3600.0 / 1.1 * h.power(node.skill, d) / node.hardness)) * d.afk
+                "${fmt(perHr)} ${item(node.item)?.name}/hr" + if (m != null) " (measured)" else " (est.)"
             }
             Activity.IDLE -> "resting"
         }
@@ -383,7 +393,8 @@ class Game {
             Activity.IDLE -> return r
             Activity.FIGHT -> {
                 if (m.mobs.isEmpty()) return r
-                val totalKills = fightRate(h, h.map, d) * secs / 3600.0 * d.afk
+                val perHour = h.measured["fight:${h.map}"] ?: fightRate(h, h.map, d)
+                val totalKills = perHour * secs / 3600.0 * d.afk
                 if (totalKills < 0.5) {
                     r.note = "Too weak to farm here. Gear up or pick an easier map."
                     return r
@@ -416,8 +427,12 @@ class Game {
                 val spot = m.nodes.getOrNull(h.nodeIdx) ?: return r
                 val node = NODES.getValue(spot.node)
                 if ((h.skillLvl[node.skill] ?: 1) < node.lvl) return r
-                val swings = secs / 1.1 * d.afk
-                val n = roundRand(swings * h.power(node.skill, d) / node.hardness)
+                val measured = h.measured["gather:${h.map}:${h.nodeIdx}"]
+                val n = if (measured != null) {
+                    roundRand(measured * secs / 3600.0 * d.afk)
+                } else {
+                    roundRand(secs / 1.1 * d.afk * h.power(node.skill, d) / node.hardness)
+                }
                 if (n > 0) r.items[node.item] = n
                 acc.bump("gather:${node.item}", n.toLong())
                 acc.bump("gather:any", n.toLong())
@@ -429,7 +444,11 @@ class Game {
         r.levels = h.addXp(r.xp)
         acc.credits += r.credits
         var lost = 0
-        r.items.forEach { (id, n) -> lost += stash(h, id, n) }
+        r.items.forEach { (id, n) ->
+            if (item(id)?.slot != null) {
+                repeat(n) { lost += stash(h, mintGear(id), 1) }
+            } else lost += stash(h, id, n)
+        }
         if (lost > 0) {
             r.lost = lost
             r.note = (r.note?.let { "$it " } ?: "") + "Inventory full: $lost items couldn't be carried."

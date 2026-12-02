@@ -275,7 +275,7 @@ private fun DrawScope.drawWorldRest(world: World, hero: Hero, pens: Pens, showDm
         if (nodeSheet != null) {
             drawSheet(nodeSheet, 1, 0, x + wob, ny, p, false, 1f)
         } else if (n.skill == Skill.MINING) {
-            drawSprite(Sprites.rock, x + wob, ny, p, false) { ch ->
+            drawPixels(SpriteCache.get("rock|${n.id}", Sprites.rock) { ch ->
                 when (ch) {
                     'G' -> c
                     'g' -> c.lighten(0.6f)
@@ -285,10 +285,10 @@ private fun DrawScope.drawWorldRest(world: World, hero: Hero, pens: Pens, showDm
                     'O' -> Color(0xFF14121E)
                     else -> null
                 }
-            }
+            }, x + wob, ny, p, false)
         } else {
             val sway = sin(t * 2f + spot.x) * 0.6f * scale
-            drawSprite(Sprites.plant, x + wob + sway, ny, p, false) { ch ->
+            drawPixels(SpriteCache.get("plant|${n.id}", Sprites.plant) { ch ->
                 when (ch) {
                     'P' -> c
                     'p' -> c.shade(0.7f)
@@ -299,7 +299,7 @@ private fun DrawScope.drawWorldRest(world: World, hero: Hero, pens: Pens, showDm
                     'O' -> Color(0xFF0E1A10)
                     else -> null
                 }
-            }
+            }, x + wob + sway, ny, p, false)
         }
         label(pens, n.name, x, ny - 34f * scale, 6.5f * scale, n.color)
         if (world.targetNode == i) {
@@ -333,11 +333,18 @@ private fun DrawScope.drawWorldRest(world: World, hero: Hero, pens: Pens, showDm
             }
             drawPath(path, Color(0xFFFFD25A))
         }
-        if (m.hp < m.def.hp && !m.def.boss) {
+        if (m.windup > 0f) {
+            val top = sy(m.y) - mobHeight(m) * scale - 12f * scale
+            label(pens, "!", x, top, 12f * scale, 0xFFFF4D6D)
+        }
+        m.title?.let { tl ->
+            if (!m.def.boss) label(pens, tl, x, sy(m.y) - mobHeight(m) * scale - 22f * scale, 6.5f * scale, if (m.rank == 2) 0xFFFFD25A else 0xFFFFE27A)
+        }
+        if (m.hp < m.maxHp && !m.def.boss) {
             val top = sy(m.y) - mobHeight(m) * scale - 4f * scale
-            val bw = 26f * scale * m.def.size
+            val bw = 26f * scale * m.size
             drawRect(Color.Black.copy(alpha = 0.6f), Offset(x - bw / 2, top), Size(bw, 2.5f * scale))
-            drawRect(Color(0xFFFF4D6D), Offset(x - bw / 2, top), Size(bw * (m.hp / m.def.hp).toFloat().coerceIn(0f, 1f), 2.5f * scale))
+            drawRect(Color(0xFFFF4D6D), Offset(x - bw / 2, top), Size(bw * (m.hp / m.maxHp).toFloat().coerceIn(0f, 1f), 2.5f * scale))
         }
     }
 
@@ -382,6 +389,17 @@ private fun DrawScope.drawWorldRest(world: World, hero: Hero, pens: Pens, showDm
         drawCircle(Color.White, r * 0.45f * scale, Offset(sx(p.x), sy(p.y)))
     }
 
+    // ---- enemy shots ----
+    for (e in world.shots) {
+        val c = Color(e.color)
+        val ex = sx(e.x)
+        val ey = sy(e.y)
+        drawCircle(c.copy(alpha = 0.3f), 6f * scale, Offset(ex, ey))
+        drawCircle(Color(0xFF0C0A14), 3.6f * scale, Offset(ex, ey))
+        drawCircle(c, 2.8f * scale, Offset(ex, ey))
+        drawRect(c.copy(alpha = 0.4f), Offset(ex - e.dir * 10f * scale, ey - 1f * scale), Size(e.dir * 8f * scale, 2f * scale))
+    }
+
     // ---- bursts ----
     for (b in world.bursts) {
         val k = 1f - b.life / b.max
@@ -420,9 +438,20 @@ private fun DrawScope.drawWorldRest(world: World, hero: Hero, pens: Pens, showDm
         val bw = w * 0.7f
         val bx = (w - bw) / 2f
         val by = 14f * scale
-        label(pens, "HIVE QUEEN  ${fmt(q.hp)} / ${fmt(q.def.hp)}", w / 2f, by - 3f * scale, 7f * scale, 0xFFFF5BE1)
+        label(pens, "${(q.title ?: "Hive Queen").uppercase()}  ${fmt(q.hp)} / ${fmt(q.maxHp)}", w / 2f, by - 3f * scale, 7f * scale, 0xFFFF5BE1)
         drawRect(Color.Black.copy(alpha = 0.6f), Offset(bx, by), Size(bw, 5f * scale))
-        drawRect(Color(0xFFFF5BE1), Offset(bx, by), Size(bw * (q.hp / q.def.hp).toFloat().coerceIn(0f, 1f), 5f * scale))
+        drawRect(Color(0xFFFF5BE1), Offset(bx, by), Size(bw * (q.hp / q.maxHp).toFloat().coerceIn(0f, 1f), 5f * scale))
+    }
+
+    // ---- mini-boss bar ----
+    val mini = world.mobs.firstOrNull { it.alive && it.rank == 2 }
+    if (mini != null) {
+        val bw = w * 0.5f
+        val bx = (w - bw) / 2f
+        val by = (if (q != null && q.alive) 30f else 14f) * scale
+        label(pens, "${mini.title}  ${fmt(mini.hp)} / ${fmt(mini.maxHp)}", w / 2f, by - 3f * scale, 6.5f * scale, 0xFFFFD25A)
+        drawRect(Color.Black.copy(alpha = 0.6f), Offset(bx, by), Size(bw, 4f * scale))
+        drawRect(Color(0xFFFFD25A), Offset(bx, by), Size(bw * (mini.hp / mini.maxHp).toFloat().coerceIn(0f, 1f), 4f * scale))
     }
 
     // ---- knocked out ----
@@ -534,7 +563,7 @@ private fun mobSprite(m: Mob): Sprite {
     }
 }
 
-private fun mobHeight(m: Mob): Float = mobSprite(m).h * MOB_P * m.def.size
+private fun mobHeight(m: Mob): Float = mobSprite(m).h * MOB_P * m.size
 
 private fun DrawScope.drawMob(m: Mob, x0: Float, bottom: Float, scale: Float) {
     val s = mobSprite(m)
@@ -543,8 +572,11 @@ private fun DrawScope.drawMob(m: Mob, x0: Float, bottom: Float, scale: Float) {
     val light = if (flash) Color.White else main.lighten(0.35f)
     val body = if (flash) Color.White else main
     val dark = if (flash) Color(0xFFE0E0E0) else main.shade(0.6f)
-    val outline = main.shade(0.18f)
+    // elites and mini-bosses get a gold outline
+    val outline = if (m.rank >= 1 && !m.def.boss) Color(0xFFFFD25A) else main.shade(0.18f)
     val accent = if (m.def.boss) Color(0xFFFFD25A) else main.shade(0.8f).lighten(0.15f)
+    // wind-up: monster flashes red just before it attacks
+    val warn = m.windup > 0f && ((m.anim * 16f).toInt() % 2 == 0)
     // knockback: pushed away from the hero, squashed
     val kb = (m.knock / 0.18f).coerceIn(0f, 1f)
     val x = x0 - m.dir * kb * 4f * scale
@@ -555,17 +587,18 @@ private fun DrawScope.drawMob(m: Mob, x0: Float, bottom: Float, scale: Float) {
     if (m.def.flying) {
         drawOval(Color.Black.copy(alpha = 0.25f), Offset(x - 10f * scale, bottom + (m.y - m.floor) * scale - 2f * scale), Size(20f * scale, 4f * scale))
     } else {
-        drawOval(Color.Black.copy(alpha = 0.22f), Offset(x - 12f * scale * m.def.size, bottom - 2f * scale), Size(24f * scale * m.def.size, 4f * scale))
+        drawOval(Color.Black.copy(alpha = 0.22f), Offset(x - 12f * scale * m.size, bottom - 2f * scale), Size(24f * scale * m.size, 4f * scale))
     }
     val sheet = SpriteSheets.get(m.def.id)
     if (sheet != null) {
         val f30 = (m.anim * 30f).toInt()
-        drawSheet(sheet, 2, (f30 / 6) % 2, x, bottom, MOB_P * scale * m.def.size, m.dir < 0, alpha)
+        drawSheet(sheet, 2, (f30 / 6) % 2, x, bottom, MOB_P * scale * m.size, m.dir < 0, alpha)
         return
     }
-    drawSprite(s, x, bottom, MOB_P * scale * m.def.size, m.dir < 0, sy) { ch ->
+    val key = "${m.def.id}|${System.identityHashCode(s)}|$flash|${m.aggro}|${m.rank}|$warn"
+    val img = SpriteCache.get(key, s) { ch ->
         when (ch) {
-            'M' -> body
+            'M' -> if (warn) Color(0xFFFF6A6A) else body
             'm' -> light
             'd' -> dark
             'a' -> accent
@@ -573,8 +606,9 @@ private fun DrawScope.drawMob(m: Mob, x0: Float, bottom: Float, scale: Float) {
             'e' -> if (m.aggro) Color(0xFFFF4D6D) else Color(0xFFF0F6FF)
             'E' -> Color(0xFF101018)
             else -> null
-        }?.let { if (alpha < 1f) it.copy(alpha = alpha) else it }
+        }
     }
+    drawPixels(img, x, bottom, MOB_P * scale * m.size, m.dir < 0, sy, alpha)
 }
 
 private fun DrawScope.drawHero(world: World, hero: Hero, x: Float, groundY: Float, scale: Float) {
@@ -617,8 +651,9 @@ private fun DrawScope.drawHero(world: World, hero: Hero, x: Float, groundY: Floa
             else -> 0
         }
         drawSheet(sheet, 4, idx, x + lean, groundY + bob, p, flip, alpha)
-    } else drawSprite(sprite, x + lean, groundY + bob, p, flip, breathe * squash) { ch ->
-        val c = when (ch) {
+    } else drawPixels(
+        SpriteCache.get("hero|${hero.cls}|${System.identityHashCode(sprite)}|${hair.value}|${body.value}|${pants.value}", sprite) { ch ->
+        when (ch) {
             'H' -> hair
             'h' -> hair.lighten(0.35f)
             'G' -> hair.shade(0.6f)
@@ -638,8 +673,9 @@ private fun DrawScope.drawHero(world: World, hero: Hero, x: Float, groundY: Floa
             'O' -> Color(0xFF0C0A14)
             else -> null
         }
-        c?.copy(alpha = alpha)
-    }
+    },
+        x + lean, groundY + bob, p, flip, breathe * squash, alpha,
+    )
     if (world.mode != Mode.WALK) return
     // weapon / tool
     val f = world.facing

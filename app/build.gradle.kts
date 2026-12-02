@@ -17,8 +17,8 @@ android {
         applicationId = "com.courieriot.frontier"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.3.1"
+        versionCode = 9
+        versionName = "1.6.0"
     }
 
     signingConfigs {
@@ -72,4 +72,8 @@ dependencies {
     // QR codes for phone-to-phone save transfer (open source, no Google services)
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     implementation("com.google.zxing:core:3.5.3")
+
+    // headless game tests (run in CI before every build)
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

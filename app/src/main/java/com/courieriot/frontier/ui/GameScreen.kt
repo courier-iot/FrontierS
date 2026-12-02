@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.courieriot.frontier.GameVM
 import com.courieriot.frontier.Tab
+import com.courieriot.frontier.TOWN_ONLY
 import com.courieriot.frontier.game.Cls
 import com.courieriot.frontier.game.MAPS
 import com.courieriot.frontier.game.MAX_HEROES
@@ -58,6 +59,9 @@ import com.courieriot.frontier.game.fmt
 import com.courieriot.frontier.game.item
 import com.courieriot.frontier.game.roman
 import com.courieriot.frontier.game.skillsFor
+import com.courieriot.frontier.game.HOTBAR_SLOTS
+import com.courieriot.frontier.game.Skill
+import com.courieriot.frontier.game.talentCd
 import com.courieriot.frontier.game.xpToLevel
 import kotlinx.coroutines.isActive
 
@@ -174,9 +178,25 @@ private fun Hud(vm: GameVM, modifier: Modifier) {
                     "dmg" -> "DMG+"
                     "atkspd" -> "SPD+"
                     "guard" -> "GUARD"
+                    "forge" -> "QUENCH"
+                    "yield:MINING", "yield:HARVEST" -> "x2 YIELD"
                     else -> k
                 }
                 T("$label ${t.toInt() + 1}s", Pal.Green, 9.sp, bold = true, modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Glass).padding(horizontal = 6.dp, vertical = 2.dp))
+            }
+            if (w.lureT > 0f) {
+                T("LURE ${w.lureT.toInt() + 1}s", Pal.Gold, 9.sp, bold = true, modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Glass).padding(horizontal = 6.dp, vertical = 2.dp))
+            }
+            vm.game.hero?.let { hh ->
+                val now = System.currentTimeMillis()
+                for ((k, e) in hh.effects) {
+                    if (e.until <= now) continue
+                    val m = ((e.until - now) / 60000L) + 1
+                    T(
+                        "${com.courieriot.frontier.game.BONUS_NAMES[k] ?: k} ${m}m", Pal.Cyan, 9.sp, bold = true,
+                        modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Glass).padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
             }
         }
     }
@@ -215,38 +235,56 @@ private fun Hotbar(vm: GameVM, modifier: Modifier) {
     val h = vm.game.hero ?: return
     val w = vm.game.world
     val d = w.derived
-    val skills = skillsFor(h)
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (s in skills) {
-            val unlocked = h.lvl >= s.lvl
-            val c = Color(s.color)
-            val left = w.cdLeft(s)
-            val total = s.cd * (1f - (d?.cdr?.toFloat() ?: 0f))
-            val frac = if (total > 0f) (left / total).coerceIn(0f, 1f) else 0f
-            Box(
-                Modifier
-                    .size(46.dp)
-                    .clip(CircleShape)
-                    .background(if (unlocked) Color(0xCC070A18) else Color(0x99070A18))
-                    .border(2.dp, if (!unlocked) Pal.Line else if (frac > 0f) c.copy(alpha = 0.4f) else c, CircleShape)
-                    .clickable(enabled = unlocked) { if (!w.castSkill(s)) vm.game.toast(if (frac > 0f) "${s.name} is recharging" else "No target in range") },
-                contentAlignment = Alignment.Center,
-            ) {
-                if (frac > 0f) {
-                    Canvas(Modifier.fillMaxSize()) {
-                        drawArc(Color(0xAA000000), -90f, 360f * frac, true, Offset.Zero, Size(size.width, size.height))
-                    }
+    val bar = w.hotbar()
+    val gathering = w.gatherSkill() != null
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        if (gathering) T("${w.gatherSkill()?.title?.uppercase()} TALENTS", Pal.Green, 8.sp, bold = true)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (i in 0 until HOTBAR_SLOTS) {
+                val s = bar.getOrNull(i)
+                if (s == null) {
+                    if (gathering) continue
+                    Box(
+                        Modifier
+                            .size(46.dp)
+                            .clip(CircleShape)
+                            .background(Color(0x66070A18))
+                            .border(1.dp, Pal.Line, CircleShape)
+                            .clickable { vm.togglePanel(Tab.ABILITIES) },
+                        contentAlignment = Alignment.Center,
+                    ) { T("+", Pal.Dim, 16.sp, bold = true) }
+                    continue
                 }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    T(s.glyph, if (unlocked) c else Pal.Dim, 13.sp, bold = true)
-                    T(
-                        when {
-                            !unlocked -> "Lv${s.lvl}"
-                            frac > 0f -> "${left.toInt() + 1}s"
-                            else -> ""
+                val c = Color(s.color)
+                val left = w.cdLeft(s)
+                val total = talentCd(h, s, d?.cdr ?: 0.0)
+                val frac = if (total > 0f) (left / total).coerceIn(0f, 1f) else 0f
+                Box(
+                    Modifier
+                        .size(46.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xCC070A18))
+                        .border(2.dp, if (frac > 0f) c.copy(alpha = 0.4f) else c, CircleShape)
+                        .clickable {
+                            if (!w.castSkill(s)) vm.game.toast(
+                                when {
+                                    frac > 0f -> "${s.name} is recharging"
+                                    s.res != null && s.res != Skill.SMITHING -> "Gather a ${s.res.title.lowercase()} node first"
+                                    else -> "No target in range"
+                                },
+                            )
                         },
-                        Pal.Text, 8.sp,
-                    )
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (frac > 0f) {
+                        Canvas(Modifier.fillMaxSize()) {
+                            drawArc(Color(0xAA000000), -90f, 360f * frac, true, Offset.Zero, Size(size.width, size.height))
+                        }
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        T(s.glyph, c, 13.sp, bold = true)
+                        T(if (frac > 0f) "${left.toInt() + 1}s" else "R${h.rank(s.id)}", Pal.Text, 8.sp)
+                    }
                 }
             }
         }
@@ -304,7 +342,7 @@ private fun MenuBar(vm: GameVM, modifier: Modifier) {
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        for (t in Tab.values()) {
+        for (t in Tab.values().filter { it !in TOWN_ONLY }) {
             val sel = vm.panel == t
             val badge = badgeFor(vm, t)
             val c = when {
@@ -333,7 +371,7 @@ private fun badgeFor(vm: GameVM, t: Tab): Boolean {
     val h = g.hero
     return when (t) {
         Tab.STATS -> (h?.statPts ?: 0) > 0
-        Tab.TALENTS -> (h?.talentPts ?: 0) > 0 || g.canAdvance()
+        Tab.ABILITIES -> (h?.talentPts ?: 0) > 0 || (h?.skillPts ?: 0) > 0 || g.canAdvance()
         Tab.QUESTS -> g.questDone() || g.acc.dailies.any { !it.claimed && g.dailyProgress(it) >= it.n }
         else -> false
     }
@@ -344,7 +382,7 @@ private fun PanelSheet(vm: GameVM, tab: Tab, modifier: Modifier) {
     Column(
         modifier
             .fillMaxHeight()
-            .fillMaxWidth(0.56f)
+            .fillMaxWidth(if (tab == Tab.ABILITIES) 0.86f else 0.56f)
             .clip(RoundedCornerShape(10.dp))
             .background(Pal.Bg.copy(alpha = 0.96f))
             .border(1.dp, Pal.Line, RoundedCornerShape(10.dp))
@@ -360,8 +398,7 @@ private fun PanelSheet(vm: GameVM, tab: Tab, modifier: Modifier) {
             when (tab) {
                 Tab.GEAR -> GearPanel(vm)
                 Tab.STATS -> StatsPanel(vm)
-                Tab.TALENTS -> TalentsPanel(vm)
-                Tab.SKILLS -> SkillsPanel(vm)
+                Tab.ABILITIES -> AbilitiesPanel(vm)
                 Tab.FORGE -> ForgePanel(vm)
                 Tab.SHOP -> ShopPanel(vm)
                 Tab.QUESTS -> QuestsPanel(vm)
@@ -389,7 +426,8 @@ private fun SheetHeader(vm: GameVM, tab: Tab) {
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            for (t in Tab.values()) {
+            // Forge/Trader only show up while you're standing in town
+            for (t in Tab.values().filter { it !in TOWN_ONLY || vm.game.world.map.town }) {
                 val sel = t == tab
                 val badge = badgeFor(vm, t)
                 Box(

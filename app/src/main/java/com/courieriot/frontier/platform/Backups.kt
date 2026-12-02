@@ -115,6 +115,20 @@ object Backups {
         return n
     }
 
+    /** Reads a named file from the backup folder (used for content overrides). */
+    fun readFolderFile(ctx: Context, name: String): String? {
+        val dir = folder(ctx) ?: return null
+        val f = dir.findFile(name) ?: return null
+        return readUri(ctx, f.uri)
+    }
+
+    fun writeFolderFile(ctx: Context, name: String, text: String): Boolean {
+        val dir = folder(ctx) ?: return false
+        dir.findFile(name)?.delete()
+        val f = dir.createFile("application/json", name.removeSuffix(".json")) ?: return false
+        return writeUri(ctx, f.uri, text)
+    }
+
     fun newestInFolder(ctx: Context, slot: Int): String? {
         val dir = folder(ctx) ?: return null
         val f = dir.listFiles()

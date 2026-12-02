@@ -49,6 +49,18 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.ui.unit.sp
 import com.courieriot.frontier.GameVM
 import com.courieriot.frontier.Screen
+import com.courieriot.frontier.game.devCredits
+import com.courieriot.frontier.game.devAbilityPts
+import com.courieriot.frontier.game.devTomes
+import com.courieriot.frontier.game.devFinishQuest
+import com.courieriot.frontier.game.devGiveAll
+import com.courieriot.frontier.game.devLevels
+import com.courieriot.frontier.game.devShards
+import com.courieriot.frontier.game.devSkills
+import com.courieriot.frontier.game.devSkipHours
+import com.courieriot.frontier.game.devSpawnMini
+import com.courieriot.frontier.game.devTeleports
+import com.courieriot.frontier.game.devUnlockAll
 import com.courieriot.frontier.platform.Backups
 import com.courieriot.frontier.platform.Transfer
 import com.journeyapps.barcodescanner.ScanContract
@@ -264,7 +276,21 @@ fun SettingsScreen(vm: GameVM, l: Launchers, onSend: () -> Unit, onReceive: () -
                     Spacer(Modifier.height(10.dp))
                     val ctx = LocalContext.current
                     val ver = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "" }
-                    T("Frontier S v$ver", Pal.Dim, 10.sp)
+                    var taps by remember { mutableIntStateOf(0) }
+                    T(
+                        "Frontier S v$ver" + if (st.devMode) "  · developer mode" else "",
+                        if (st.devMode) Pal.Gold else Pal.Dim, 10.sp,
+                        modifier = Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                            taps++
+                            if (taps >= 7) {
+                                taps = 0
+                                st.devMode = !st.devMode
+                                vm.applySettings()
+                                vm.notice = if (st.devMode) "Developer mode on." else "Developer mode off."
+                            }
+                        },
+                    )
+                    if (st.devMode && vm.screen == Screen.GAME) DevTools(vm)
                 }
                 Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
                     Section("BACKUPS")
@@ -452,4 +478,27 @@ private fun ImportConfirm(vm: GameVM) {
         confirmButton = { TextButton(onClick = { vm.confirmImport() }) { T("LOAD", Pal.Gold, 13.sp, bold = true) } },
         dismissButton = { TextButton(onClick = { vm.pendingImport = null }) { T("CANCEL", Pal.Dim, 13.sp, bold = true) } },
     )
+}
+
+@Composable
+private fun DevTools(vm: GameVM) {
+    Section("DEVELOPER TOOLS")
+    T("For testing only: affects the save in this slot.", Pal.Gold, 10.sp)
+    fun dev(label: String, a: com.courieriot.frontier.game.Game.() -> Unit): Pair<String, com.courieriot.frontier.game.Game.() -> Unit> = label to a
+    val rows = listOf(
+        listOf(dev("+5 LEVELS") { devLevels(5) }, dev("+5 SKILL LV") { devSkills(5) }, dev("+1M CREDITS") { devCredits(1_000_000.0) }),
+        listOf(dev("ALL ITEMS") { devGiveAll(50) }, dev("UNLOCK MAPS") { devUnlockAll() }, dev("+50 SHARDS") { devShards() }),
+        listOf(dev("SKIP 1 HOUR") { devSkipHours(1.0) }, dev("SKIP 8 HOURS") { devSkipHours(8.0) }, dev("MAX TELEPORTS") { devTeleports() }),
+        listOf(dev("FINISH QUEST") { devFinishQuest() }, dev("SPAWN MINI-BOSS") { devSpawnMini() }, dev("EXPORT CONTENT") { }),
+        listOf(dev("+5 TALENT PTS") { devAbilityPts(5, 0) }, dev("+20 SKILL PTS") { devAbilityPts(0, 20) }, dev("TOMES & TOKENS") { devTomes() }),
+    )
+    for (r in rows) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            for ((label, action) in r) {
+                PixelButton(label, Pal.Gold, small = true, modifier = Modifier.weight(1f)) {
+                    if (label == "EXPORT CONTENT") vm.exportContent() else vm.act(action)
+                }
+            }
+        }
+    }
 }

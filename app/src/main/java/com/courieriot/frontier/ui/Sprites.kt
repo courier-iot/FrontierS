@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.withTransform
 import com.courieriot.frontier.game.Cls
 import com.courieriot.frontier.game.ItemDef
 import com.courieriot.frontier.game.ItemType
@@ -453,6 +454,26 @@ object Sprites {
         ".....ww.....", "....wCCw....", "...wCkkCw...", "..wCk..kCc..", "...cCkkCc...", "....cCCc....",
         ".....cc.....", "............",
     )
+    val iTome = icon(
+        "............", "..kkkkkkkk..", ".kCCCCCCCCk.", ".kCwwCCCCck.", ".kCCCwwCCck.", ".kCCCCCCCck.",
+        ".kCCwwwCCck.", ".kCCCCCCCck.", ".kcccccccck.", "..kkkkkkkk..", "............",
+    )
+    val iFood = icon(
+        "....w..w....", ".....w..w...", "....w..w....", "............", ".wCCCCCCCCw.", ".kCCwCCCCCk.",
+        "..kCCCCCCk..", "...kkkkkk...", "............",
+    )
+    val iFlask = icon(
+        ".....kk.....", ".....kk.....", ".....ww.....", "....wCCw....", "...wCCCCc...", "..wCwCCCCc..",
+        "..CCCCCCCc..", "..cCCCCCcc..", "...cccccc...", "............",
+    )
+    val iRelic = icon(
+        ".....ww.....", "....wCCw....", "...wCwCCc...", "..wCCCCCCc..", "..CCCkkCCc..", "..cCCkkCcc..",
+        "...cCCCCc...", "....cCCc....", ".....cc.....", "............",
+    )
+    val iGem = icon(
+        "............", "...wwwwww...", "..wCwCCwCc..", ".wCCCCCCCCc.", "..cCCCCCCc..", "...cCCCCc...",
+        "....cCCc....", ".....cc.....", "............",
+    )
     val iUnknown = icon(
         "...kkkkk....", "..kk...kk...", "..kk...kk...", "......kk....", ".....kk.....", ".....kk.....",
         "............", ".....kk.....", "............",
@@ -467,16 +488,85 @@ object Sprites {
         Slot.HELMET -> iHelmet
         Slot.ARMOR -> iArmor
         Slot.TRINKET -> iTrinket
+        Slot.RELIC -> iRelic
         Slot.PICK -> iPick
         Slot.SICKLE -> iSickle
         null -> when (d.type) {
-            ItemType.CONSUMABLE -> iGel
+            ItemType.CONSUMABLE -> when {
+                d.use?.startsWith("tome:") == true -> iTome
+                d.use != null -> iSigil
+                d.effect.isNotEmpty() && d.heal > 0 -> iFood
+                d.effect.isNotEmpty() -> iFlask
+                else -> iGel
+            }
             ItemType.KEY -> iSigil
             else -> when {
+                d.id == "amber" || d.id == "opal" || d.id == "void_pearl" -> iGem
+                d.id.startsWith("trophy_") -> iRelic
                 d.id.endsWith("_ore") || d.id == "prism_shard" -> iOre
                 d.id == "moss_puff" || d.id == "spore_stalk" || d.id == "starbloom" -> iPlant
                 else -> iPart
             }
         }
     }
+}
+
+/**
+ * Code-drawn sprites are rendered once into small bitmaps (per palette) and then drawn as a single
+ * scaled image, instead of hundreds of tiny rectangles every frame.
+ */
+object SpriteCache {
+    private val cache = HashMap<String, androidx.compose.ui.graphics.ImageBitmap>()
+
+    fun get(key: String, s: Sprite, pal: (Char) -> Color?): androidx.compose.ui.graphics.ImageBitmap {
+        cache[key]?.let { return it }
+        if (cache.size > 600) cache.clear()
+        val img = androidx.compose.ui.graphics.ImageBitmap(s.w, s.h)
+        val c = androidx.compose.ui.graphics.Canvas(img)
+        val paint = androidx.compose.ui.graphics.Paint()
+        for (i in s.xs.indices) {
+            val col = pal(s.cs[i]) ?: continue
+            paint.color = col
+            val x = s.xs[i].toFloat()
+            val y = s.ys[i].toFloat()
+            c.drawRect(x, y, x + 1f, y + 1f, paint)
+        }
+        cache[key] = img
+        return img
+    }
+}
+
+/** Draws a cached sprite bitmap bottom-centred at (cx, bottom), [p] screen pixels per art pixel. */
+fun DrawScope.drawPixels(
+    img: androidx.compose.ui.graphics.ImageBitmap,
+    cx: Float,
+    bottom: Float,
+    p: Float,
+    flip: Boolean,
+    sy: Float = 1f,
+    alpha: Float = 1f,
+    frames: Int = 1,
+    index: Int = 0,
+) {
+    val fw = img.width / frames
+    val fh = img.height
+    val dw = (fw * p).toInt().coerceAtLeast(1)
+    val dh = (fh * p * sy).toInt().coerceAtLeast(1)
+    val left = kotlin.math.round(cx - dw / 2f).toInt()
+    val top = kotlin.math.round(bottom - dh).toInt()
+    val draw: DrawScope.() -> Unit = {
+        drawImage(
+            img,
+            srcOffset = androidx.compose.ui.unit.IntOffset(fw * index.coerceIn(0, frames - 1), 0),
+            srcSize = androidx.compose.ui.unit.IntSize(fw, fh),
+            dstOffset = androidx.compose.ui.unit.IntOffset(left, top),
+            dstSize = androidx.compose.ui.unit.IntSize(dw, dh),
+            alpha = alpha,
+            filterQuality = androidx.compose.ui.graphics.FilterQuality.None,
+        )
+    }
+    if (flip) {
+        val pivot = Offset(left + dw / 2f, bottom)
+        withTransform({ scale(-1f, 1f, pivot) }) { draw() }
+    } else draw()
 }

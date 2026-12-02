@@ -28,3 +28,17 @@ Without them, the APK is debug-signed.
 ## Custom art
 Drop PNG sprite sheets into `app/src/main/assets/sprites/` (see the README there) to replace the
 code-drawn pixel art piece by piece.
+
+## Game content (data files)
+All items, monsters, gathering nodes, maps, recipes, Trader stock, quests, shards, refinery,
+upgrades and mini-bosses live in `app/src/main/assets/content/world1.json`.
+- Edit it and push: the game loads it at startup. Broken references are rejected with a message
+  and the game falls back to the built-in defaults.
+- On the phone: Settings → tap the version 7 times → Developer tools → EXPORT CONTENT writes
+  `frontier-content.json` to your backup folder. Edit it there and restart the game to try
+  changes without rebuilding. Delete it to go back to normal.
+
+## Tests
+`gradle :app:testReleaseUnitTest` runs the headless game tests (map pathing, saves and
+migrations, AFK, quests, refinery, enhancing, content loading). GitHub Actions runs them
+before every APK build.

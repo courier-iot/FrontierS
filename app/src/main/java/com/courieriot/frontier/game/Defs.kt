@@ -60,10 +60,14 @@ fun xpToLevel(lv: Int): Double = 50.0 * XP_GROWTH.pow(lv - 1)
 fun skillXpToLevel(lv: Int): Double = 12.0 * lv.toDouble().pow(1.7) + 8.0
 
 // =====================================================================
-//  Talents
+//  Skills (passive). Active abilities are Talents, see Content.kt.
 // =====================================================================
 
-data class TalentDef(
+/**
+ * A passive skill. Each level adds [per] to stat [eff]. [link] ties it to a family of active
+ * talents (a "t#tag" key): every level also adds [linkPer] power to those talents.
+ */
+data class PassiveDef(
     val id: String,
     val name: String,
     val eff: String,
@@ -73,50 +77,52 @@ data class TalentDef(
     val desc: String,
     val pct: Boolean = true,
     val sub: Sub? = null,
+    val link: String? = null,
+    val linkPer: Double = 0.0,
 )
 
-val TALENTS = listOf(
+val PASSIVES = listOf(
     // universal
-    TalentDef("u_afk", "AFK Engine", "afk", 0.01, 30, null, "AFK gain rate"),
-    TalentDef("u_hp", "Toughness", "hp", 0.03, 20, null, "Max HP"),
-    TalentDef("u_luck", "Lucky Star", "drop", 0.02, 20, null, "Drop rate"),
-    TalentDef("u_mine", "Prospector", "mine", 0.04, 25, null, "Mining power"),
-    TalentDef("u_harv", "Green Thumb", "harv", 0.04, 25, null, "Harvesting power"),
-    TalentDef("u_xp", "Fast Learner", "xp", 0.02, 20, null, "Class XP"),
+    PassiveDef("u_afk", "AFK Engine", "afk", 0.01, 30, null, "AFK gain rate"),
+    PassiveDef("u_hp", "Toughness", "hp", 0.03, 20, null, "Max HP"),
+    PassiveDef("u_luck", "Lucky Star", "drop", 0.02, 20, null, "Drop rate"),
+    PassiveDef("u_mine", "Prospector", "mine", 0.04, 25, null, "Mining power", link = "mining", linkPer = 0.03),
+    PassiveDef("u_harv", "Green Thumb", "harv", 0.04, 25, null, "Harvesting power", link = "harvest", linkPer = 0.03),
+    PassiveDef("u_xp", "Fast Learner", "xp", 0.02, 20, null, "Class XP"),
     // vanguard
-    TalentDef("v_dmg", "Power Strike", "dmg", 0.04, 30, Cls.VANGUARD, "Damage"),
-    TalentDef("v_hp", "Iron Hull", "hp", 0.04, 25, Cls.VANGUARD, "Max HP"),
-    TalentDef("v_spd", "Battle Rhythm", "atkspd", 0.02, 25, Cls.VANGUARD, "Attack speed"),
-    TalentDef("v_def", "Bulwark", "def", 1.5, 25, Cls.VANGUARD, "Defense", pct = false),
-    TalentDef("v_cleave", "Cleave", "cleave", 0.03, 25, Cls.VANGUARD, "Chance to hit every foe in reach"),
-    TalentDef("v_regen", "Second Wind", "regen", 0.0015, 20, Cls.VANGUARD, "HP regen per second"),
-    TalentDef("v_mine", "Rock Breaker", "mine", 0.06, 25, Cls.VANGUARD, "Mining power (class skill)"),
+    PassiveDef("v_dmg", "Power Strike", "dmg", 0.04, 30, Cls.VANGUARD, "Damage", link = "strike", linkPer = 0.02),
+    PassiveDef("v_hp", "Iron Hull", "hp", 0.04, 25, Cls.VANGUARD, "Max HP"),
+    PassiveDef("v_spd", "Battle Rhythm", "atkspd", 0.02, 25, Cls.VANGUARD, "Attack speed", link = "multi", linkPer = 0.02),
+    PassiveDef("v_def", "Bulwark", "def", 1.5, 25, Cls.VANGUARD, "Defense", pct = false, link = "buff", linkPer = 0.02),
+    PassiveDef("v_cleave", "Cleave", "cleave", 0.03, 25, Cls.VANGUARD, "Chance to hit every foe in reach", link = "area", linkPer = 0.02),
+    PassiveDef("v_regen", "Second Wind", "regen", 0.0015, 20, Cls.VANGUARD, "HP regen per second"),
+    PassiveDef("v_mine", "Rock Breaker", "mine", 0.06, 25, Cls.VANGUARD, "Mining power (class skill)", link = "mining", linkPer = 0.04),
     // gunslinger
-    TalentDef("g_dmg", "Steady Aim", "dmg", 0.04, 30, Cls.GUNSLINGER, "Damage"),
-    TalentDef("g_spd", "Quickdraw", "atkspd", 0.025, 25, Cls.GUNSLINGER, "Attack speed"),
-    TalentDef("g_crit", "Critical Eye", "crit", 0.01, 25, Cls.GUNSLINGER, "Crit chance"),
-    TalentDef("g_critd", "Overcharge", "critd", 0.05, 25, Cls.GUNSLINGER, "Crit damage"),
-    TalentDef("g_move", "Fleet Foot", "move", 0.03, 15, Cls.GUNSLINGER, "Move speed"),
-    TalentDef("g_scav", "Scavenger", "drop", 0.025, 20, Cls.GUNSLINGER, "Drop rate"),
-    TalentDef("g_smith", "Tinkerer", "smith", 0.02, 25, Cls.GUNSLINGER, "Chance to forge a bonus copy (class skill)"),
+    PassiveDef("g_dmg", "Steady Aim", "dmg", 0.04, 30, Cls.GUNSLINGER, "Damage", link = "strike", linkPer = 0.02),
+    PassiveDef("g_spd", "Quickdraw", "atkspd", 0.025, 25, Cls.GUNSLINGER, "Attack speed", link = "barrage", linkPer = 0.02),
+    PassiveDef("g_crit", "Critical Eye", "crit", 0.01, 25, Cls.GUNSLINGER, "Crit chance", link = "multi", linkPer = 0.02),
+    PassiveDef("g_critd", "Overcharge", "critd", 0.05, 25, Cls.GUNSLINGER, "Crit damage", link = "line", linkPer = 0.02),
+    PassiveDef("g_move", "Fleet Foot", "move", 0.03, 15, Cls.GUNSLINGER, "Move speed"),
+    PassiveDef("g_scav", "Scavenger", "drop", 0.025, 20, Cls.GUNSLINGER, "Drop rate"),
+    PassiveDef("g_smith", "Tinkerer", "smith", 0.02, 25, Cls.GUNSLINGER, "Chance to forge a bonus copy (class skill)", link = "smith", linkPer = 0.04),
     // void mage
-    TalentDef("m_dmg", "Void Bolt", "dmg", 0.05, 30, Cls.VOIDMAGE, "Damage"),
-    TalentDef("m_aoe", "Rift Echo", "aoe", 0.04, 20, Cls.VOIDMAGE, "Blast radius"),
-    TalentDef("m_spd", "Mana Flow", "atkspd", 0.02, 25, Cls.VOIDMAGE, "Cast speed"),
-    TalentDef("m_xp", "Xeno Lore", "xp", 0.03, 20, Cls.VOIDMAGE, "Class XP"),
-    TalentDef("m_afk", "Astral Drift", "afk", 0.015, 20, Cls.VOIDMAGE, "AFK gain rate"),
-    TalentDef("m_ward", "Astral Ward", "hp", 0.04, 25, Cls.VOIDMAGE, "Max HP"),
-    TalentDef("m_harv", "Bloomcaller", "harv", 0.06, 25, Cls.VOIDMAGE, "Harvesting power (class skill)"),
+    PassiveDef("m_dmg", "Void Bolt", "dmg", 0.05, 30, Cls.VOIDMAGE, "Damage", link = "strike", linkPer = 0.02),
+    PassiveDef("m_aoe", "Rift Echo", "aoe", 0.04, 20, Cls.VOIDMAGE, "Blast radius", link = "area", linkPer = 0.03),
+    PassiveDef("m_spd", "Mana Flow", "atkspd", 0.02, 25, Cls.VOIDMAGE, "Cast speed", link = "buff", linkPer = 0.02),
+    PassiveDef("m_xp", "Xeno Lore", "xp", 0.03, 20, Cls.VOIDMAGE, "Class XP"),
+    PassiveDef("m_afk", "Astral Drift", "afk", 0.015, 20, Cls.VOIDMAGE, "AFK gain rate", link = "gather", linkPer = 0.02),
+    PassiveDef("m_ward", "Astral Ward", "hp", 0.04, 25, Cls.VOIDMAGE, "Max HP"),
+    PassiveDef("m_harv", "Bloomcaller", "harv", 0.06, 25, Cls.VOIDMAGE, "Harvesting power (class skill)", link = "harvest", linkPer = 0.04),
 )
-val ALL_TALENTS: List<TalentDef> by lazy { TALENTS + SUB_TALENTS }
-val TALENT_BY_ID: Map<String, TalentDef> by lazy { ALL_TALENTS.associateBy { it.id } }
+val ALL_PASSIVES: List<PassiveDef> by lazy { PASSIVES + SUB_PASSIVES }
+val PASSIVE_BY_ID: Map<String, PassiveDef> by lazy { ALL_PASSIVES.associateBy { it.id } }
 
 // =====================================================================
 //  Items
 // =====================================================================
 
 enum class Slot(val label: String) {
-    WEAPON("Weapon"), HELMET("Helmet"), ARMOR("Armor"), TRINKET("Trinket"), PICK("Pick"), SICKLE("Sickle")
+    WEAPON("Weapon"), HELMET("Helmet"), ARMOR("Armor"), TRINKET("Trinket"), RELIC("Relic"), PICK("Pick"), SICKLE("Sickle")
 }
 
 enum class ItemType { MATERIAL, CONSUMABLE, GEAR, KEY }
@@ -137,6 +143,13 @@ data class ItemDef(
     val bonus: Map<String, Double> = emptyMap(),
     val heal: Double = 0.0,
     val desc: String = "",
+    /** Timed effect when used: stat key → amount, lasting [dur] seconds. */
+    val effect: Map<String, Double> = emptyMap(),
+    val dur: Int = 0,
+    /** Special use: "tome:VANGUARD|GUNSLINGER|VOIDMAGE|res|any", "respec", "beacon", "telepass", "lure", "horn". */
+    val use: String? = null,
+    /** Gear set this piece belongs to. */
+    val set: String? = null,
 )
 
 data class Tier(
@@ -170,7 +183,26 @@ val BONUS_NAMES = mapOf(
     "aoe" to "Blast radius", "smith" to "Bonus forge chance",
     "skill" to "Skill damage", "cdr" to "Skill cooldown reduction", "credits" to "Credits from monsters",
     "shard" to "Shard drop chance", "cleave" to "Cleave chance", "regen" to "HP regen/s", "def" to "Defense",
+    "chain" to "Chain shot chance", "echo" to "Echo blast chance", "rank" to "All talent ranks",
+    "t#all" to "All talent power", "t#strike" to "Strike talent power", "t#multi" to "Combo talent power",
+    "t#area" to "Area talent power", "t#line" to "Line talent power", "t#barrage" to "Barrage talent power",
+    "t#buff" to "Buff talent strength", "t#mining" to "Mining talent power", "t#harvest" to "Harvest talent power",
+    "t#gather" to "Gathering buff strength", "t#smith" to "Forge talent strength",
 )
+
+/** Bonus keys shown as flat numbers instead of percentages. */
+val FLAT_BONUS = setOf("def", "rank")
+
+/** "Damage +12%", "Defense +6", "All talent ranks +1". */
+fun bonusText(k: String, v: Double): String {
+    val name = BONUS_NAMES[k] ?: k
+    return when {
+        k in FLAT_BONUS -> "$name +${if (v == v.toInt().toDouble()) v.toInt().toString() else String.format("%.1f", v)}"
+        k == "regen" -> "$name +${String.format("%.2f", v * 100)}%"
+        v * 100 >= 10 || v == 0.0 -> "$name +${(v * 100).toInt()}%"
+        else -> "$name +${String.format("%.1f", v * 100)}%"
+    }
+}
 
 private fun buildItems(): Map<String, ItemDef> {
     val l = mutableListOf<ItemDef>()
@@ -251,17 +283,24 @@ private fun buildItems(): Map<String, ItemDef> {
     l.add(ItemDef("starbloom_pendant", "Starbloom Pendant", ItemType.GEAR, 1200, 0xFFFFE27A, slot = Slot.TRINKET, lvl = 18, bonus = mapOf("afk" to 0.15, "xp" to 0.05)))
     l.add(ItemDef("hive_heart", "Hive Heart", ItemType.GEAR, 3000, 0xFFC6FF3D, slot = Slot.TRINKET, lvl = 28, bonus = mapOf("dmg" to 0.20, "hp" to 0.10)))
     l.add(ItemDef("queen_crown", "Queen's Crown", ItemType.GEAR, 12000, 0xFFFF5BE1, slot = Slot.TRINKET, lvl = 36, bonus = mapOf("dmg" to 0.25, "afk" to 0.10, "drop" to 0.20), desc = "Dropped by the Hive Queen."))
+    addExpansionItems(l)
     return LinkedHashMap<String, ItemDef>().also { m -> l.forEach { m[it.id] = it } }
 }
 
-val ITEMS: Map<String, ItemDef> = buildItems()
-fun item(id: String): ItemDef? = ITEMS[id]
+var ITEMS: Map<String, ItemDef> = buildItems()
+
+/** Gear instances look like "iron_vanguard#12"; everything before '#' is the base item. */
+fun baseId(id: String): String = id.substringBefore('#')
+fun item(id: String): ItemDef? = ITEMS[baseId(id)]
 
 // =====================================================================
 //  Monsters, nodes, maps
 // =====================================================================
 
 enum class Shape { BUG, SLUG, BAT, LIZARD, QUEEN }
+
+/** Monster behaviour: walkers bump into you, ranged ones spit, chargers dash, divers swoop. */
+enum class Ai { WALK, RANGED, CHARGER, DIVER }
 
 data class Drop(val item: String, val chance: Double)
 
@@ -280,9 +319,10 @@ data class MonsterDef(
     val flying: Boolean = false,
     val size: Float = 1f,
     val boss: Boolean = false,
+    val ai: Ai = Ai.WALK,
 )
 
-val MONSTERS: Map<String, MonsterDef> = listOf(
+var MONSTERS: Map<String, MonsterDef> = listOf(
     // stage 1 · Crater Fields
     MonsterDef("rock_mite", "Rock Mite", 1, 12.0, 3.0, 6.0, 2, 28f, Shape.BUG, 0xFF9C8B7A,
         listOf(Drop("mite_shell", 0.35), Drop("copper_ore", 0.06), Drop("copper_helmet", 0.004))),
@@ -290,43 +330,43 @@ val MONSTERS: Map<String, MonsterDef> = listOf(
         listOf(Drop("slug_gel", 0.35), Drop("moss_puff", 0.05), Drop("med_gel", 0.03))),
     // stage 2 · Rustwind Dunes
     MonsterDef("dune_skitter", "Dune Skitter", 5, 40.0, 8.0, 10.0, 6, 38f, Shape.BUG, 0xFFD8A060,
-        listOf(Drop("dune_shell", 0.32), Drop("copper_ore", 0.08), Drop("copper_armor", 0.003))),
+        listOf(Drop("dune_shell", 0.32), Drop("copper_ore", 0.08), Drop("copper_armor", 0.003)), ai = Ai.CHARGER),
     MonsterDef("sand_bat", "Sand Bat", 7, 60.0, 10.0, 12.0, 8, 40f, Shape.BAT, 0xFFE8C080,
-        listOf(Drop("sand_wing", 0.30), Drop("med_gel", 0.03)), flying = true),
+        listOf(Drop("sand_wing", 0.30), Drop("med_gel", 0.03)), flying = true, ai = Ai.DIVER),
     // stage 3 · Crystal Caves
     MonsterDef("crystal_crawler", "Crystal Crawler", 9, 85.0, 13.0, 14.0, 10, 32f, Shape.BUG, 0xFF7DF9FF,
         listOf(Drop("crystal_leg", 0.30), Drop("iron_ore", 0.07), Drop("iron_helmet", 0.003))),
     MonsterDef("shard_bat", "Shard Bat", 11, 115.0, 16.0, 16.0, 12, 42f, Shape.BAT, 0xFFB0A0FF,
-        listOf(Drop("bat_wing", 0.30), Drop("prism_shard", 0.04), Drop("med_gel", 0.03)), flying = true),
+        listOf(Drop("bat_wing", 0.30), Drop("prism_shard", 0.04), Drop("med_gel", 0.03)), flying = true, ai = Ai.DIVER),
     // stage 4 · Glowcap Grotto
     MonsterDef("cap_slug", "Glowcap Slug", 13, 160.0, 20.0, 19.0, 15, 18f, Shape.SLUG, 0xFF3AD8A0,
-        listOf(Drop("cap_goo", 0.30), Drop("moss_puff", 0.08), Drop("med_gel", 0.04)), size = 1.15f),
+        listOf(Drop("cap_goo", 0.30), Drop("moss_puff", 0.08), Drop("med_gel", 0.04)), size = 1.15f, ai = Ai.RANGED),
     MonsterDef("gem_lizard", "Gem Lizard", 15, 220.0, 24.0, 22.0, 18, 46f, Shape.LIZARD, 0xFF7DF9C0,
-        listOf(Drop("gem_scale", 0.28), Drop("prism_shard", 0.06), Drop("iron_armor", 0.003))),
+        listOf(Drop("gem_scale", 0.28), Drop("prism_shard", 0.06), Drop("iron_armor", 0.003)), ai = Ai.CHARGER),
     // stage 5 · Spore Jungle
     MonsterDef("spore_shambler", "Spore Shambler", 17, 300.0, 29.0, 26.0, 22, 16f, Shape.SLUG, 0xFFD0FF5A,
-        listOf(Drop("spore_sack", 0.30), Drop("spore_stalk", 0.06), Drop("med_gel", 0.04)), size = 1.3f),
+        listOf(Drop("spore_sack", 0.30), Drop("spore_stalk", 0.06), Drop("med_gel", 0.04)), size = 1.3f, ai = Ai.RANGED),
     MonsterDef("fang_lizard", "Fang Lizard", 19, 400.0, 35.0, 30.0, 26, 46f, Shape.LIZARD, 0xFF5AFF8A,
-        listOf(Drop("lizard_fang", 0.28), Drop("starbloom", 0.03), Drop("prism_armor", 0.002))),
+        listOf(Drop("lizard_fang", 0.28), Drop("starbloom", 0.03), Drop("prism_armor", 0.002)), ai = Ai.CHARGER),
     // stage 6 · Thorn Canopy
     MonsterDef("thorn_bat", "Thorn Bat", 21, 520.0, 42.0, 35.0, 30, 46f, Shape.BAT, 0xFFFF7A5A,
-        listOf(Drop("thorn_wing", 0.28), Drop("starbloom", 0.03), Drop("nano_gel", 0.015)), flying = true),
+        listOf(Drop("thorn_wing", 0.28), Drop("starbloom", 0.03), Drop("nano_gel", 0.015)), flying = true, ai = Ai.DIVER),
     MonsterDef("vine_crawler", "Vine Crawler", 23, 680.0, 50.0, 40.0, 35, 30f, Shape.BUG, 0xFF8ACF4A,
         listOf(Drop("vine_silk", 0.28), Drop("spore_stalk", 0.05), Drop("prism_helmet", 0.002)), size = 1.2f),
     // stage 7 · Hive Outskirts
     MonsterDef("hive_drone", "Hive Drone", 25, 880.0, 60.0, 46.0, 42, 46f, Shape.BAT, 0xFFC6FF3D,
-        listOf(Drop("hive_chitin", 0.30), Drop("void_ore", 0.04), Drop("nano_gel", 0.02)), flying = true),
+        listOf(Drop("hive_chitin", 0.30), Drop("void_ore", 0.04), Drop("nano_gel", 0.02)), flying = true, ai = Ai.DIVER),
     MonsterDef("hive_warrior", "Hive Warrior", 28, 1150.0, 72.0, 52.0, 50, 30f, Shape.BUG, 0xFFFFD23D,
         listOf(Drop("mandible", 0.25), Drop("hive_chitin", 0.15), Drop("feral_helmet", 0.002)), size = 1.35f),
     // stage 8 · Hive Tunnels
     MonsterDef("hive_spitter", "Hive Spitter", 31, 1500.0, 86.0, 60.0, 60, 20f, Shape.SLUG, 0xFFE0FF5A,
-        listOf(Drop("acid_gland", 0.26), Drop("void_ore", 0.05), Drop("nano_gel", 0.025)), size = 1.3f),
+        listOf(Drop("acid_gland", 0.26), Drop("void_ore", 0.05), Drop("nano_gel", 0.025)), size = 1.3f, ai = Ai.RANGED),
     MonsterDef("royal_guard", "Royal Guard", 33, 1950.0, 100.0, 68.0, 72, 34f, Shape.BUG, 0xFFFF9A3D,
-        listOf(Drop("royal_plate", 0.24), Drop("mandible", 0.10), Drop("feral_armor", 0.002)), size = 1.45f),
+        listOf(Drop("royal_plate", 0.24), Drop("mandible", 0.10), Drop("feral_armor", 0.002)), size = 1.45f, ai = Ai.CHARGER),
     // boss
     MonsterDef("hive_queen", "Hive Queen", 36, 45000.0, 160.0, 4000.0, 3000, 22f, Shape.QUEEN, 0xFFFF5BE1,
         listOf(Drop("queen_jelly", 1.0)), size = 2.6f, boss = true),
-).associateBy { it.id }
+).mapIndexed { i, m -> if (m.boss) m else withSetDrops(m, i / 2 + 1) }.associateBy { it.id }
 
 data class NodeDef(
     val id: String,
@@ -339,7 +379,7 @@ data class NodeDef(
     val color: Long,
 )
 
-val NODES: Map<String, NodeDef> = listOf(
+var NODES: Map<String, NodeDef> = listOf(
     NodeDef("copper_vein", "Copper Vein", Skill.MINING, 1, 6.0, "copper_ore", 5.0, 0xFFE08A4A),
     NodeDef("iron_vein", "Iron Vein", Skill.MINING, 5, 20.0, "iron_ore", 14.0, 0xFFC0CCD8),
     NodeDef("prism_node", "Prism Cluster", Skill.MINING, 12, 55.0, "prism_shard", 32.0, 0xFF7DF9FF),
@@ -406,7 +446,7 @@ const val SHALLOW_MINES = 10
 const val DEEP_MINES = 11
 
 /** Kepler-9: town, 8 combat stages, the boss, and the mining off-shoot. */
-val MAPS = listOf(
+var MAPS: List<MapDef> = listOf(
     // 0
     MapDef(
         "Landing Zone", 1450f, emptyList(), emptyList(),
@@ -610,15 +650,16 @@ private fun buildRecipes(): List<Recipe> {
         r.add(Recipe("${t.key}_pick", 1, listOf(q(p, 10), q(x, 8), toolBar), c / 2))
         r.add(Recipe("${t.key}_sickle", 1, listOf(q(p, 10), q(s, 5), toolBar), c / 2))
     }
+    r.addAll(expansionRecipes())
     return r
 }
 
-val RECIPES: List<Recipe> = buildRecipes()
+var RECIPES: List<Recipe> = buildRecipes()
 
 /** Trader stock: item, price, and the item that must be discovered first (null = always). */
 data class ShopEntry(val item: String, val price: Int, val needs: String? = null)
 
-val SHOP: List<ShopEntry> = buildList {
+var SHOP: List<ShopEntry> = buildList {
     add(ShopEntry("med_gel", 25))
     for (c in Cls.values()) add(ShopEntry(weaponId("copper", c), 60))
     add(ShopEntry("copper_pick", 50))
@@ -627,6 +668,13 @@ val SHOP: List<ShopEntry> = buildList {
     add(ShopEntry("copper_armor", 120, "copper_ore"))
     add(ShopEntry("nano_gel", 90, "nano_gel"))
     add(ShopEntry("copper_bar", 40, "copper_bar"))
+    add(ShopEntry("return_beacon", 120))
+    add(ShopEntry("moss_stew", 60, "moss_stew"))
+    add(ShopEntry("xp_tonic", 450, "xp_tonic"))
+    add(ShopEntry("might_tonic", 450, "might_tonic"))
+    add(ShopEntry("gather_tonic", 450, "gather_tonic"))
+    add(ShopEntry("tele_pass", 2000))
+    add(ShopEntry("respec_token", 3000, "respec_token"))
 }
 
 const val MAX_HEROES = 5

@@ -47,6 +47,9 @@ jobs:
             echo "::warning::No SIGNING_KEYSTORE_BASE64 secret set. APK is debug-signed, so updates may need an uninstall first."
           fi
 
+      - name: Run game tests
+        run: gradle :app:testReleaseUnitTest --no-daemon --stacktrace
+
       - name: Build APK
         env:
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
