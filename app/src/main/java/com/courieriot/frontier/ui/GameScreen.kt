@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -84,7 +85,7 @@ fun GameScreen(vm: GameVM) {
             MenuBar(vm, Modifier.align(Alignment.BottomEnd))
             val open = vm.panel
             if (open != null) {
-                PanelSheet(vm, open, Modifier.align(Alignment.TopEnd))
+                PanelSheet(vm, open, Modifier.align(Alignment.CenterEnd))
             }
             val msg = vm.toast
             if (msg != null) {
@@ -100,6 +101,7 @@ fun GameScreen(vm: GameVM) {
             }
         }
     }
+    if (vm.worldMap) WorldMapScreen(vm)
     if (vm.report != null) AfkDialog(vm)
 }
 
@@ -237,26 +239,15 @@ private fun MenuBar(vm: GameVM, modifier: Modifier) {
 private fun PanelSheet(vm: GameVM, tab: Tab, modifier: Modifier) {
     Column(
         modifier
-            .padding(top = 44.dp, bottom = 50.dp)
             .fillMaxHeight()
-            .fillMaxWidth(0.5f)
+            .fillMaxWidth(0.54f)
             .clip(RoundedCornerShape(10.dp))
             .background(Pal.Bg.copy(alpha = 0.96f))
             .border(1.dp, Pal.Line, RoundedCornerShape(10.dp))
             // swallow taps so they don't fall through to the world
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .background(Pal.Panel)
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            T(tab.label, Pal.Cyan, 13.sp, bold = true)
-            Spacer(Modifier.weight(1f))
-            PixelButton("✕ CLOSE", Pal.Dim, small = true) { vm.panel = null }
-        }
+        SheetHeader(vm, tab)
         Box(
             Modifier
                 .fillMaxWidth()
@@ -268,10 +259,51 @@ private fun PanelSheet(vm: GameVM, tab: Tab, modifier: Modifier) {
                 Tab.TALENTS -> TalentsPanel(vm)
                 Tab.FORGE -> ForgePanel(vm)
                 Tab.SHOP -> ShopPanel(vm)
-                Tab.MAP -> MapPanel(vm)
+                Tab.MAP -> {}
                 Tab.CREW -> CrewPanel(vm)
             }
         }
+    }
+}
+
+@Composable
+private fun SheetHeader(vm: GameVM, tab: Tab) {
+    live(vm)
+    val h = vm.game.hero
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(Pal.Panel)
+            .padding(horizontal = 6.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier
+                .weight(1f)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            for (t in Tab.values()) {
+                val sel = t == tab
+                val badge = when (t) {
+                    Tab.STATS -> (h?.statPts ?: 0) > 0
+                    Tab.TALENTS -> (h?.talentPts ?: 0) > 0
+                    else -> false
+                }
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(if (sel) Pal.Cyan.copy(alpha = 0.18f) else Color.Transparent)
+                        .border(1.dp, if (sel) Pal.Cyan else if (badge) Pal.Gold else Pal.Line, RoundedCornerShape(5.dp))
+                        .clickable { if (t == Tab.MAP) vm.worldMap = true else vm.panel = t }
+                        .padding(horizontal = 9.dp, vertical = 6.dp),
+                ) { T(if (badge) "${t.label}•" else t.label, if (sel) Pal.Cyan else if (badge) Pal.Gold else Pal.Text, 11.sp, bold = true) }
+            }
+        }
+        Spacer(Modifier.width(6.dp))
+        T("⬡ ${fmt(vm.game.acc.credits)}", Pal.Gold, 12.sp, bold = true)
+        Spacer(Modifier.width(6.dp))
+        PixelButton("✕", Pal.Dim, small = true) { vm.panel = null }
     }
 }
 

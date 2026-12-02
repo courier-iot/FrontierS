@@ -17,6 +17,12 @@ object Save {
         o.put("lastSeen", a.lastSeen)
         o.put("cargo", JSONObject().also { c -> a.cargo.forEach { (k, v) -> c.put(k, v) } })
         o.put("mapKills", JSONArray().also { arr -> a.mapKills.forEach { arr.put(it) } })
+        o.put("seenItems", JSONArray().also { arr -> a.seenItems.forEach { arr.put(it) } })
+        o.put("seenMaps", JSONArray().also { arr -> a.seenMaps.forEach { arr.put(it) } })
+        o.put("seenDrops", JSONObject().also { j -> a.seenDrops.forEach { (k, v) -> j.put(k, JSONArray().also { arr -> v.forEach { arr.put(it) } }) } })
+        o.put("monsterKills", JSONObject().also { j -> a.monsterKills.forEach { (k, v) -> j.put(k, v) } })
+        o.put("teleports", a.teleports)
+        o.put("teleAnchor", a.teleAnchor)
         val hs = JSONArray()
         for (h in a.heroes) {
             val j = JSONObject()
@@ -58,6 +64,21 @@ object Save {
         o.optJSONArray("mapKills")?.let { arr ->
             for (i in 0 until minOf(arr.length(), a.mapKills.size)) a.mapKills[i] = arr.optInt(i, 0)
         }
+        o.optJSONArray("seenItems")?.let { arr -> for (i in 0 until arr.length()) a.seenItems.add(arr.optString(i)) }
+        o.optJSONArray("seenMaps")?.let { arr -> for (i in 0 until arr.length()) a.seenMaps.add(arr.optInt(i)) }
+        o.optJSONObject("seenDrops")?.let { j ->
+            j.keys().forEach { k ->
+                val arr = j.optJSONArray(k) ?: return@forEach
+                val set = HashSet<String>()
+                for (i in 0 until arr.length()) set.add(arr.optString(i))
+                a.seenDrops[k] = set
+            }
+        }
+        o.optJSONObject("monsterKills")?.let { j -> j.keys().forEach { k -> a.monsterKills[k] = j.optInt(k, 0) } }
+        a.teleports = o.optInt("teleports", TELEPORTS_PER_DAY)
+        a.teleAnchor = o.optLong("teleAnchor", System.currentTimeMillis())
+        // older saves: everything already in cargo counts as discovered
+        a.seenItems.addAll(a.cargo.keys)
         val hs = o.optJSONArray("heroes") ?: JSONArray()
         for (i in 0 until hs.length()) {
             val j = hs.getJSONObject(i)
@@ -90,8 +111,11 @@ object Save {
             h.activity = runCatching { Activity.valueOf(j.getString("activity")) }.getOrDefault(Activity.IDLE)
             h.nodeIdx = j.optInt("nodeIdx", -1)
             h.afkSince = j.optLong("afkSince", System.currentTimeMillis())
+            a.seenItems.addAll(h.equip.values)
+            a.seenMaps.add(h.map)
             a.heroes.add(h)
         }
+        a.seenMaps.add(TOWN)
         a.active = o.optInt("active", 0).coerceIn(0, maxOf(0, a.heroes.size - 1))
         a
     } catch (e: Exception) {

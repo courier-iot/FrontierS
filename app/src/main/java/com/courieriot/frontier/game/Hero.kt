@@ -8,8 +8,12 @@ class Hero(var name: String, val cls: Cls) {
     var talentPts = 0
     val talents = mutableMapOf<String, Int>()
     val equip = mutableMapOf<Slot, String>()
-    val skillLvl = mutableMapOf(Skill.MINING to 1, Skill.HARVEST to 1)
-    val skillXp = mutableMapOf(Skill.MINING to 0.0, Skill.HARVEST to 0.0)
+    val skillLvl = mutableMapOf(Skill.MINING to 1, Skill.HARVEST to 1, Skill.SMITHING to 1)
+    val skillXp = mutableMapOf(Skill.MINING to 0.0, Skill.HARVEST to 0.0, Skill.SMITHING to 0.0)
+
+    fun affinity(s: Skill): Boolean = cls.affinity == s
+    fun skillXpMult(s: Skill): Double = if (affinity(s)) AFFINITY_XP else 1.0
+    private fun skillPowMult(s: Skill): Double = if (affinity(s)) AFFINITY_POWER else 1.0
 
     // where this hero is parked while AFK
     var map = TOWN
@@ -50,15 +54,20 @@ class Hero(var name: String, val cls: Cls) {
             drop = 1.0 + stats[3] * 0.01 + bonus("drop"),
             xpMult = 1.0 + stats[2] * 0.005 + bonus("xp"),
             afk = (0.20 + bonus("afk")).coerceAtMost(1.0),
-            minePow = (1.0 + pick + (skillLvl[Skill.MINING] ?: 1) * 0.5) * (1.0 + bonus("mine")),
-            harvPow = (1.0 + sickle + (skillLvl[Skill.HARVEST] ?: 1) * 0.5) * (1.0 + bonus("harv")),
+            minePow = (1.0 + pick + (skillLvl[Skill.MINING] ?: 1) * 0.5) * (1.0 + bonus("mine")) * skillPowMult(Skill.MINING),
+            harvPow = (1.0 + sickle + (skillLvl[Skill.HARVEST] ?: 1) * 0.5) * (1.0 + bonus("harv")) * skillPowMult(Skill.HARVEST),
+            smithChance = (((skillLvl[Skill.SMITHING] ?: 1) - 1) * 0.01 + bonus("smith")) * skillPowMult(Skill.SMITHING),
             aoe = (cls.aoe * (1.0 + bonus("aoe"))).toFloat(),
             cleave = bonus("cleave").coerceAtMost(0.75),
             regen = 0.004 + bonus("regen"),
         )
     }
 
-    fun power(s: Skill, d: Derived = derived()): Double = if (s == Skill.MINING) d.minePow else d.harvPow
+    fun power(s: Skill, d: Derived = derived()): Double = when (s) {
+        Skill.MINING -> d.minePow
+        Skill.HARVEST -> d.harvPow
+        Skill.SMITHING -> d.smithChance.coerceAtMost(0.75)
+    }
 
     /** Returns number of level-ups. */
     fun addXp(amount: Double): Int {
@@ -74,8 +83,9 @@ class Hero(var name: String, val cls: Cls) {
         return ups
     }
 
+    /** Adds skill XP (class affinity multiplier applied here). Returns level-ups. */
     fun addSkillXp(s: Skill, amount: Double): Int {
-        var x = (skillXp[s] ?: 0.0) + amount
+        var x = (skillXp[s] ?: 0.0) + amount * skillXpMult(s)
         var lv = skillLvl[s] ?: 1
         var ups = 0
         while (x >= skillXpToLevel(lv)) {
@@ -105,6 +115,7 @@ data class Derived(
     val afk: Double,
     val minePow: Double,
     val harvPow: Double,
+    val smithChance: Double,
     val aoe: Float,
     val cleave: Double,
     val regen: Double,
@@ -127,11 +138,37 @@ class Account {
     var queenKills = 0
     var lastSeen = System.currentTimeMillis()
 
+    // discovery
+    val seenItems = HashSet<String>()
+    val seenMaps = HashSet<Int>()
+    val seenDrops = HashMap<String, HashSet<String>>()
+    val monsterKills = HashMap<String, Int>()
+
+    // teleports
+    var teleports = TELEPORTS_PER_DAY
+    var teleAnchor = System.currentTimeMillis()
+
+    val accountLevel: Int get() = heroes.sumOf { it.lvl }
+    val slotsUnlocked: Int get() = SLOT_UNLOCK.count { accountLevel >= it }.coerceAtMost(MAX_HEROES)
+
+    fun seen(id: String): Boolean = id in seenItems
+
     fun count(id: String): Int = cargo[id] ?: 0
     fun add(id: String, n: Int) {
         if (n <= 0) return
         cargo[id] = count(id) + n
+        seenItems.add(id)
     }
+
+    /** Adds daily teleports for every full day passed, up to the cap. */
+    fun refillTeleports(now: Long) {
+        val days = (now - teleAnchor) / DAY_MS
+        if (days <= 0) return
+        teleports = (teleports + (days * TELEPORTS_PER_DAY).toInt().coerceAtMost(TELEPORT_CAP)).coerceAtMost(TELEPORT_CAP)
+        teleAnchor += days * DAY_MS
+    }
+
+    fun nextTeleportIn(now: Long): Long = (teleAnchor + DAY_MS - now).coerceAtLeast(0L)
     fun take(id: String, n: Int): Boolean {
         val c = count(id)
         if (c < n) return false
@@ -139,8 +176,10 @@ class Account {
         return true
     }
 
-    fun mapUnlocked(i: Int): Boolean = when {
-        i <= 1 -> true
-        else -> mapKills[i - 1] >= MAPS[i].unlockKills
+    fun mapUnlocked(i: Int, hero: Hero?): Boolean {
+        val m = MAPS[i]
+        if (m.killsOn >= 0 && mapKills[m.killsOn] < m.unlockKills) return false
+        if (m.reqSkill != null && (hero?.skillLvl?.get(m.reqSkill) ?: 1) < m.reqSkillLvl) return false
+        return true
     }
 }

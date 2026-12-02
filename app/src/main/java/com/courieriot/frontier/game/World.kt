@@ -28,6 +28,9 @@ class Mob(val uid: Int, val def: MonsterDef, var x: Float, var plat: Int, var fl
     var respawn = 0f
     var aggro = false
     var anim = Random.nextFloat() * 10f
+    /** Knockback timer: > 0 right after being hit. */
+    var knock = 0f
+    var spawnT = 0.4f
 
     val y: Float get() = floor + if (def.flying) 34f + sin(anim * 3f) * 6f else 0f
     val height: Float get() = 22f * def.size
@@ -48,6 +51,37 @@ class FText(var x: Float, var y: Float, val text: String, val color: Long, var l
 class LootFx(var x: Float, var y: Float, val color: Long, var t: Float = 0f)
 class Burst(val x: Float, val y: Float, val radius: Float, val color: Long, var life: Float, val max: Float = life)
 
+/** Attack / ability animation drawn around the hero or a target. */
+enum class FxKind { SLASH, CLEAVE, MUZZLE, CAST, RIFT, SPARK, POOF, SPAWN, LEVEL, DUST, SLAM }
+
+class Fx(
+    val kind: FxKind,
+    var x: Float,
+    var y: Float,
+    val dir: Float,
+    val color: Long,
+    val size: Float,
+    val max: Float,
+) {
+    var life = max
+    /** 0 → 1 over the effect's lifetime. */
+    val k: Float get() = 1f - (life / max).coerceIn(0f, 1f)
+}
+
+class Particle(
+    var x: Float,
+    var y: Float,
+    var vx: Float,
+    var vy: Float,
+    var life: Float,
+    val color: Long,
+    val size: Float,
+    val gravity: Float = 0f,
+    val floor: Float = -9999f,
+) {
+    val max = life
+}
+
 /** Loot lying on a platform, Idleon style. */
 class GroundItem(
     var x: Float,
@@ -57,6 +91,7 @@ class GroundItem(
     val id: String,
     val qty: Int,
     val color: Long,
+    val src: String? = null,
 ) {
     var vx = Random.nextFloat() * 70f - 35f
     var vy = 110f + Random.nextFloat() * 50f
@@ -82,6 +117,8 @@ class World(private val game: Game) {
     val loots = ArrayList<LootFx>()
     val bursts = ArrayList<Burst>()
     val items = ArrayList<GroundItem>()
+    val fx = ArrayList<Fx>()
+    val parts = ArrayList<Particle>()
 
     // ---- hero body ----
     var px = 80f
@@ -97,6 +134,7 @@ class World(private val game: Game) {
     var moving = false
     var walkAnim = 0f
     var climbAnim = 0f
+    private var dustAcc = 0f
 
     // ---- navigation ----
     val path = ArrayDeque<Step>()
@@ -156,8 +194,10 @@ class World(private val game: Game) {
     fun platY(i: Int): Float = map.all.getOrNull(i)?.y ?: 0f
 
     fun portalX(dir: Int): Float = if (dir < 0) PORTAL_INSET else map.width - PORTAL_INSET
-    fun hasPortal(dir: Int): Boolean = if (dir < 0) mapIdx > 0 else mapIdx < MAPS.size - 1
+    fun portalDest(dir: Int): Int = if (dir < 0) map.left else map.right
+    fun hasPortal(dir: Int): Boolean = portalDest(dir) >= 0
     fun portalOpen(i: Int): Boolean = game.canTravel(i)
+    fun knowsMap(i: Int): Boolean = i in game.acc.seenMaps
 
     // =================================================================
     //  map setup
@@ -167,7 +207,8 @@ class World(private val game: Game) {
         // anything still lying around gets scooped up so nothing is lost
         items.toList().forEach { collect(it, fx = false) }
         mapIdx = idx
-        mobs.clear(); projs.clear(); loots.clear(); bursts.clear(); texts.clear(); items.clear()
+        mobs.clear(); projs.clear(); loots.clear(); bursts.clear(); texts.clear(); items.clear(); fx.clear(); parts.clear()
+        game.acc.seenMaps.add(idx)
         plat = onPlat.coerceIn(0, map.all.size - 1)
         val p = map.all[plat]
         px = (x ?: 90f).coerceIn(p.x1 + 6f, p.x2 - 6f)
@@ -463,6 +504,13 @@ class World(private val game: Game) {
             }
         }
 
+        // --- never get stranded on a rope: finish the climb to the nearest end first ---
+        if (mode == Mode.CLIMB && path.firstOrNull() !is Step.Climb && rope >= 0) {
+            val r = map.ropes[rope]
+            val up = (platY(r.top) - py) < (py - platY(r.bottom))
+            path.addFirst(Step.Climb(rope, up))
+        }
+
         // --- plan a route when needed ---
         if (!arrived && destPlat >= 0 && mode == Mode.WALK) {
             val changed = destPlat != pathPlat || abs(destX - pathX) > 6f
@@ -561,6 +609,7 @@ class World(private val game: Game) {
             if (land >= 0) {
                 py = landY; plat = land; mode = Mode.WALK; vy = 0f
                 landSquash = 0.14f
+                fx.add(Fx(FxKind.DUST, px, py, 1f, 0xFFB0A090, 14f, 0.35f))
                 if (path.firstOrNull() is Step.Drop) path.removeFirst()
                 return
             }
@@ -586,6 +635,11 @@ class World(private val game: Game) {
             facing = sign(vx)
             moving = true
             walkAnim += abs(vx) * dt
+            dustAcc += abs(vx) * dt
+            if (dustAcc > 34f) {
+                dustAcc = 0f
+                parts.add(Particle(px - facing * 6f, py + 1f, -facing * 20f, 18f, 0.35f, 0xFF9A8A7A, 1.6f, 60f, py))
+            }
         }
         return abs(tx - px) < 1.5f && abs(vx) < 30f
     }
@@ -620,12 +674,11 @@ class World(private val game: Game) {
     }
 
     private fun usePortal(dir: Int) {
-        val next = mapIdx + dir
-        if (dir < 0) {
-            game.travel(next, MAPS[next].width - PORTAL_INSET - 50f)
-        } else if (!game.travel(next, PORTAL_INSET + 50f)) {
-            game.toast(game.lockReason(next))
-        }
+        val next = portalDest(dir)
+        if (next < 0) return
+        val dest = MAPS[next]
+        val x = if (dest.right == mapIdx) dest.width - PORTAL_INSET - 50f else PORTAL_INSET + 50f
+        if (!game.travel(next, x)) game.toast(game.lockReason(next))
     }
 
     // =================================================================
@@ -671,14 +724,23 @@ class World(private val game: Game) {
                     for (o in mobs) {
                         if (o.alive && o.plat == plat && abs(o.x - px) < h.cls.range + 26f * o.def.size) damageMob(h, d, o, dmg, crit)
                     }
-                    bursts.add(Burst(px + facing * 18f, py + 16f, 52f, h.cls.color, 0.3f))
+                    fx.add(Fx(FxKind.CLEAVE, px, py + 18f, facing, h.cls.color, 44f, 0.35f))
                 } else {
                     damageMob(h, d, m, dmg, crit)
-                    bursts.add(Burst(m.x, m.y + m.height / 2f, 14f, h.cls.color, 0.2f))
+                    fx.add(Fx(FxKind.SLASH, px + facing * 8f, py + 20f, facing, if (crit) 0xFFFFD25A else h.cls.color, 30f, 0.25f))
+                    fx.add(Fx(FxKind.SPARK, m.x - facing * 6f, m.y + m.height / 2f, facing, 0xFFFFFFFF, 10f, 0.2f))
                 }
             }
-            Cls.GUNSLINGER -> projs.add(Proj(px + facing * 14f, py + 20f, m.uid, dmg, crit, h.cls.color, 0f, 640f))
-            Cls.VOIDMAGE -> projs.add(Proj(px + facing * 12f, py + 30f, m.uid, dmg, crit, h.cls.color, d.aoe, 380f))
+            Cls.GUNSLINGER -> {
+                projs.add(Proj(px + facing * 18f, py + 21f, m.uid, dmg, crit, h.cls.color, 0f, 640f))
+                fx.add(Fx(FxKind.MUZZLE, px + facing * 19f, py + 21f, facing, 0xFFFFF0A0, 9f, 0.12f))
+                // ejected shell casing
+                parts.add(Particle(px + facing * 6f, py + 22f, -facing * (40f + Random.nextFloat() * 30f), 90f, 0.6f, 0xFFFFD25A, 1.4f, 500f, py))
+            }
+            Cls.VOIDMAGE -> {
+                projs.add(Proj(px + facing * 8f, py + 36f, m.uid, dmg, crit, h.cls.color, d.aoe, 380f))
+                fx.add(Fx(FxKind.CAST, px, py + 2f, facing, h.cls.color, 22f, 0.4f))
+            }
         }
     }
 
@@ -699,10 +761,10 @@ class World(private val game: Game) {
                     for (o in mobs) {
                         if (o.alive && abs(o.x - m.x) <= p.aoe + 8f * o.def.size && abs(o.y - m.y) < 50f) damageMob(h, d, o, p.dmg, p.crit)
                     }
-                    bursts.add(Burst(m.x, ty, p.aoe, p.color, 0.45f))
+                    fx.add(Fx(FxKind.RIFT, m.x, ty, 1f, p.color, p.aoe, 0.5f))
                 } else {
                     damageMob(h, d, m, p.dmg, p.crit)
-                    bursts.add(Burst(m.x, ty, 9f, p.color, 0.15f))
+                    fx.add(Fx(FxKind.SPARK, m.x, ty, sign(dx), if (p.crit) 0xFFFFD25A else p.color, 11f, 0.2f))
                 }
             } else {
                 p.x += dx / dist * stepLen
@@ -715,13 +777,14 @@ class World(private val game: Game) {
         if (!m.alive) return
         m.hp -= dmg
         m.flash = 0.12f
+        m.knock = 0.18f
         m.aggro = true
         text(m.x, m.y + m.height + 6f, fmt(dmg) + if (crit) "!" else "", if (crit) 0xFFFFD25A else 0xFFFFFFFF, crit)
         if (m.hp <= 0) kill(h, d, m)
     }
 
     private fun dropItem(m: Mob, id: String, qty: Int, color: Long) {
-        items.add(GroundItem(m.x, m.y + 8f, m.floor, m.plat, id, qty, color))
+        items.add(GroundItem(m.x, m.y + 8f, m.floor, m.plat, id, qty, color, if (id == CREDITS_ID) null else m.def.id))
         if (items.size > 60) collect(items.first(), fx = false)
     }
 
@@ -743,6 +806,17 @@ class World(private val game: Game) {
             }
         }
         acc.mapKills[mapIdx] = acc.mapKills[mapIdx] + 1
+        acc.monsterKills[m.def.id] = (acc.monsterKills[m.def.id] ?: 0) + 1
+        // death animation
+        fx.add(Fx(FxKind.POOF, m.x, m.y + m.height / 2f, m.dir, m.def.color, 16f * m.def.size, 0.45f))
+        repeat(10) {
+            parts.add(
+                Particle(
+                    m.x, m.y + m.height / 2f, Random.nextFloat() * 160f - 80f, Random.nextFloat() * 140f + 30f,
+                    0.5f + Random.nextFloat() * 0.3f, m.def.color, 2.2f, 420f, m.floor,
+                ),
+            )
+        }
         if (m.def.boss) {
             bossDown = true
             acc.queenKills++
@@ -762,7 +836,7 @@ class World(private val game: Game) {
 
     private fun levelUp(h: Hero) {
         text(px, py + 80f, "LEVEL UP! Lv ${h.lvl}", 0xFFFFD25A, true)
-        bursts.add(Burst(px, py + 26f, 62f, 0xFFFFD25A, 0.8f))
+        fx.add(Fx(FxKind.LEVEL, px, py, 1f, 0xFFFFD25A, 40f, 1.0f))
         dCache = h.derived()
         hp = dCache!!.maxHp
         game.dirty = true
@@ -783,7 +857,10 @@ class World(private val game: Game) {
         }
         val y0 = platY(spot.plat)
         nodeProgress[targetNode] += h.power(node.skill, d)
-        bursts.add(Burst(spot.x, y0 + 12f, 11f, node.color, 0.2f))
+        fx.add(Fx(FxKind.SPARK, spot.x - 8f, y0 + 14f, 1f, node.color, 9f, 0.2f))
+        repeat(3) {
+            parts.add(Particle(spot.x - 6f, y0 + 14f, Random.nextFloat() * 90f - 60f, 60f + Random.nextFloat() * 70f, 0.45f, node.color, 1.6f, 500f, y0))
+        }
         var n = 0
         while (nodeProgress[targetNode] >= node.hardness && n < 5) {
             nodeProgress[targetNode] -= node.hardness
@@ -814,6 +891,7 @@ class World(private val game: Game) {
             acc.credits += g.qty.toDouble()
         } else {
             acc.add(g.id, g.qty)
+            g.src?.let { acc.seenDrops.getOrPut(it) { HashSet() }.add(g.id) }
             val d = item(g.id)
             if (d != null && d.type == ItemType.GEAR) game.toast("Looted ${d.name}!")
         }
@@ -857,12 +935,15 @@ class World(private val game: Game) {
                     m.x = p.x1 + 30f + Random.nextFloat() * (p.x2 - p.x1 - 60f)
                     if (m.plat == plat && abs(m.x - px) < 120f) m.x = if (px < (p.x1 + p.x2) / 2f) p.x2 - 30f else p.x1 + 30f
                     m.atkCd = 1.5f
-                    bursts.add(Burst(m.x, m.y + 10f, 18f, m.def.color, 0.35f))
+                    m.spawnT = 0.4f
+                    fx.add(Fx(FxKind.SPAWN, m.x, m.floor, 1f, m.def.color, 18f * m.def.size, 0.4f))
                 }
                 continue
             }
             m.anim += dt
             m.flash = max(0f, m.flash - dt)
+            m.knock = max(0f, m.knock - dt)
+            m.spawnT = max(0f, m.spawnT - dt)
             m.atkCd -= dt
             val p = map.all[m.plat]
             val samePlat = m.plat == plat && mode == Mode.WALK && dead <= 0f
@@ -899,7 +980,7 @@ class World(private val game: Game) {
         if (slamWarn > 0f) {
             slamWarn -= dt
             if (slamWarn <= 0f) {
-                bursts.add(Burst(q.x, 0f, slamRange, 0xFFFF4D6D, 0.6f))
+                fx.add(Fx(FxKind.SLAM, q.x, 0f, 1f, 0xFFFF4D6D, slamRange, 0.6f))
                 if (plat == 0 && mode != Mode.CLIMB && py < 20f && abs(px - q.x) < slamRange) {
                     hurtPlayer(mitigate(q.def.atk * 3.5, d.def))
                 }
@@ -952,6 +1033,25 @@ class World(private val game: Game) {
             if (b.life <= 0f) bursts.removeAt(i)
             i--
         }
+        i = fx.size - 1
+        while (i >= 0) {
+            val f = fx[i]; f.life -= dt
+            if (f.kind == FxKind.LEVEL) { f.x = px; f.y = py }
+            if (f.life <= 0f) fx.removeAt(i)
+            i--
+        }
+        i = parts.size - 1
+        while (i >= 0) {
+            val q = parts[i]
+            q.life -= dt
+            q.vy -= q.gravity * dt
+            q.x += q.vx * dt
+            q.y += q.vy * dt
+            if (q.y < q.floor) { q.y = q.floor; q.vy = -q.vy * 0.35f; q.vx *= 0.6f }
+            if (q.life <= 0f) parts.removeAt(i)
+            i--
+        }
+        if (parts.size > 160) parts.subList(0, parts.size - 160).clear()
         i = loots.size - 1
         while (i >= 0) {
             val l = loots[i]
@@ -967,7 +1067,7 @@ class World(private val game: Game) {
     /** What the hero is doing right now, for AFK parking. */
     fun currentActivity(): Pair<Activity, Int> = when {
         targetNode >= 0 -> Activity.GATHER to targetNode
-        map.town || map.boss -> Activity.IDLE to -1
+        map.town || map.boss || map.mobs.isEmpty() -> Activity.IDLE to -1
         else -> Activity.FIGHT to -1
     }
 }

@@ -26,6 +26,7 @@ class GameVM(app: Application) : AndroidViewModel(app) {
     /** Fast tick for the HP/XP bars only. */
     var hud by mutableIntStateOf(0)
     var panel by mutableStateOf<Tab?>(null)
+    var worldMap by mutableStateOf(false)
     var creating by mutableStateOf(false)
     var report by mutableStateOf<AfkReport?>(null)
     var toast by mutableStateOf<String?>(null)
@@ -99,7 +100,7 @@ class GameVM(app: Application) : AndroidViewModel(app) {
             panel = when (it) {
                 StationKind.TRADER -> Tab.SHOP
                 StationKind.FORGE -> Tab.FORGE
-                StationKind.STARMAP -> Tab.MAP
+                StationKind.STARMAP -> { worldMap = true; null }
                 StationKind.BUNKS -> Tab.CREW
             }
         }
@@ -132,6 +133,10 @@ class GameVM(app: Application) : AndroidViewModel(app) {
     }
 
     fun togglePanel(t: Tab) {
+        if (t == Tab.MAP) {
+            worldMap = true
+            return
+        }
         panel = if (panel == t) null else t
     }
 

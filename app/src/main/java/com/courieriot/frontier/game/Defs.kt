@@ -15,18 +15,22 @@ enum class Cls(
     val color: Long,
     val weaponName: String,
     val blurb: String,
+    val affinity: Skill,
 ) {
     VANGUARD(
         "Vanguard", 0, 34f, 0.9f, 0f, 0xFFFF9A3D, "Blade",
-        "Front-line brawler. Big HP and heavy blade swings that can cleave.",
+        "Front-line brawler. Big HP and heavy blade swings that can cleave. Born miner.",
+        Skill.MINING,
     ),
     GUNSLINGER(
         "Gunslinger", 1, 165f, 0.75f, 0f, 0xFF3DE0FF, "Blaster",
-        "Long-range shooter. Fast shots, deadly crits and a nose for loot.",
+        "Long-range shooter. Fast shots, deadly crits and a knack for the Forge.",
+        Skill.SMITHING,
     ),
     VOIDMAGE(
         "Void Mage", 2, 145f, 1.1f, 55f, 0xFFB57BFF, "Focus",
-        "Bends the void. Slow blasts that hit every foe near the target.",
+        "Bends the void. Blasts that hit every foe near the target. Alien flora answers to them.",
+        Skill.HARVEST,
     ),
 }
 
@@ -41,7 +45,12 @@ val STAT_DESC = listOf(
 enum class Skill(val title: String, val verb: String) {
     MINING("Mining", "Mining"),
     HARVEST("Harvesting", "Harvesting"),
+    SMITHING("Smithing", "Smithing"),
 }
+
+/** Bonus a class gets on its own side skill (Idleon-style class skill boosts). */
+const val AFFINITY_XP = 1.5
+const val AFFINITY_POWER = 1.25
 
 enum class Activity(val label: String) { IDLE("Idle"), FIGHT("Fighting"), GATHER("Gathering") }
 
@@ -80,6 +89,7 @@ val TALENTS = listOf(
     TalentDef("v_def", "Bulwark", "def", 1.5, 25, Cls.VANGUARD, "Defense", pct = false),
     TalentDef("v_cleave", "Cleave", "cleave", 0.03, 25, Cls.VANGUARD, "Chance to hit every foe in reach"),
     TalentDef("v_regen", "Second Wind", "regen", 0.0015, 20, Cls.VANGUARD, "HP regen per second"),
+    TalentDef("v_mine", "Rock Breaker", "mine", 0.06, 25, Cls.VANGUARD, "Mining power (class skill)"),
     // gunslinger
     TalentDef("g_dmg", "Steady Aim", "dmg", 0.04, 30, Cls.GUNSLINGER, "Damage"),
     TalentDef("g_spd", "Quickdraw", "atkspd", 0.025, 25, Cls.GUNSLINGER, "Attack speed"),
@@ -87,6 +97,7 @@ val TALENTS = listOf(
     TalentDef("g_critd", "Overcharge", "critd", 0.05, 25, Cls.GUNSLINGER, "Crit damage"),
     TalentDef("g_move", "Fleet Foot", "move", 0.03, 15, Cls.GUNSLINGER, "Move speed"),
     TalentDef("g_scav", "Scavenger", "drop", 0.025, 20, Cls.GUNSLINGER, "Drop rate"),
+    TalentDef("g_smith", "Tinkerer", "smith", 0.02, 25, Cls.GUNSLINGER, "Chance to forge a bonus copy (class skill)"),
     // void mage
     TalentDef("m_dmg", "Void Bolt", "dmg", 0.05, 30, Cls.VOIDMAGE, "Damage"),
     TalentDef("m_aoe", "Rift Echo", "aoe", 0.04, 20, Cls.VOIDMAGE, "Blast radius"),
@@ -94,6 +105,7 @@ val TALENTS = listOf(
     TalentDef("m_xp", "Xeno Lore", "xp", 0.03, 20, Cls.VOIDMAGE, "Class XP"),
     TalentDef("m_afk", "Astral Drift", "afk", 0.015, 20, Cls.VOIDMAGE, "AFK gain rate"),
     TalentDef("m_ward", "Astral Ward", "hp", 0.04, 25, Cls.VOIDMAGE, "Max HP"),
+    TalentDef("m_harv", "Bloomcaller", "harv", 0.06, 25, Cls.VOIDMAGE, "Harvesting power (class skill)"),
 )
 val TALENT_BY_ID: Map<String, TalentDef> = TALENTS.associateBy { it.id }
 
@@ -141,10 +153,10 @@ data class Tier(
 
 val TIERS = listOf(
     Tier("copper", "Copper", 1, 0xFFE08A4A, 4, 2, 10, 3, 20, 2, 20),
-    Tier("iron", "Iron", 8, 0xFFC0CCD8, 12, 6, 30, 9, 50, 5, 90),
+    Tier("iron", "Iron", 9, 0xFFC0CCD8, 12, 6, 30, 9, 50, 5, 90),
     Tier("prism", "Prism", 15, 0xFF7DF9FF, 26, 13, 70, 18, 110, 10, 300),
-    Tier("feral", "Feral", 22, 0xFF5AFF8A, 45, 22, 130, 32, 200, 17, 900),
-    Tier("hive", "Hive", 30, 0xFFC6FF3D, 75, 36, 220, 52, 340, 27, 2500),
+    Tier("feral", "Feral", 21, 0xFF5AFF8A, 45, 22, 130, 32, 200, 17, 900),
+    Tier("hive", "Hive", 28, 0xFFC6FF3D, 75, 36, 220, 52, 340, 27, 2500),
 )
 
 fun weaponId(tier: String, cls: Cls) = "${tier}_${cls.name.lowercase()}"
@@ -153,7 +165,7 @@ val BONUS_NAMES = mapOf(
     "dmg" to "Damage", "hp" to "Max HP", "atkspd" to "Attack speed", "crit" to "Crit chance",
     "critd" to "Crit damage", "drop" to "Drop rate", "xp" to "Class XP", "afk" to "AFK rate",
     "move" to "Move speed", "mine" to "Mining power", "harv" to "Harvesting power",
-    "aoe" to "Blast radius", "cleave" to "Cleave chance", "regen" to "HP regen/s", "def" to "Defense",
+    "aoe" to "Blast radius", "smith" to "Bonus forge chance", "cleave" to "Cleave chance", "regen" to "HP regen/s", "def" to "Defense",
 )
 
 private fun buildItems(): Map<String, ItemDef> {
@@ -170,6 +182,14 @@ private fun buildItems(): Map<String, ItemDef> {
     mat("lizard_fang", "Lizard Fang", 28, 0xFF5AFF8A, "Still sharp. Dropped by Fang Lizards.")
     mat("hive_chitin", "Hive Chitin", 40, 0xFFC6FF3D, "Hard plating from the Hive swarm.")
     mat("mandible", "Warrior Mandible", 55, 0xFFFFD23D, "Torn from a Hive Warrior.")
+    mat("dune_shell", "Dune Carapace", 5, 0xFFD8A060, "Sandy plating from Dune Skitters.")
+    mat("sand_wing", "Sand Wing", 6, 0xFFE8C080, "Leathery wing of a Sand Bat.")
+    mat("cap_goo", "Glowcap Goo", 14, 0xFF3AD8A0, "Softly glowing. From Glowcap Slugs.")
+    mat("gem_scale", "Gem Scale", 18, 0xFF7DF9C0, "A crystal scale shed by Gem Lizards.")
+    mat("thorn_wing", "Thorn Wing", 32, 0xFFFF7A5A, "Spiny wing of a Thorn Bat.")
+    mat("vine_silk", "Vine Silk", 36, 0xFF8ACF4A, "Tough silk spun by Vine Crawlers.")
+    mat("acid_gland", "Acid Gland", 65, 0xFFE0FF5A, "Sizzling. From Hive Spitters.")
+    mat("royal_plate", "Royal Plate", 80, 0xFFFF9A3D, "Armour plate of a Royal Guard.")
     mat("queen_jelly", "Royal Jelly", 600, 0xFFFF5BE1, "Pulsing jelly from the Hive Queen. Save it.")
     // ores
     mat("copper_ore", "Copper Ore", 3, 0xFFE08A4A, "Mined from Copper Veins.")
@@ -207,18 +227,22 @@ private fun buildItems(): Map<String, ItemDef> {
         l.add(
             ItemDef(
                 weaponId("queen", c), "Queen's ${c.weaponName}", ItemType.GEAR, 8000, 0xFFFF5BE1,
-                slot = Slot.WEAPON, cls = c, lvl = 35, atk = 120, bonus = mapOf("dmg" to 0.10),
+                slot = Slot.WEAPON, cls = c, lvl = 36, atk = 125, bonus = mapOf("dmg" to 0.10),
                 desc = "Dropped by the Hive Queen.",
             ),
         )
     }
     // trinkets
     l.add(ItemDef("moss_charm", "Moss Charm", ItemType.GEAR, 60, 0xFF8DFF7A, slot = Slot.TRINKET, lvl = 1, bonus = mapOf("xp" to 0.08)))
+    l.add(ItemDef("dune_compass", "Dune Compass", ItemType.GEAR, 120, 0xFFD8A060, slot = Slot.TRINKET, lvl = 6, bonus = mapOf("move" to 0.10, "afk" to 0.05)))
+    l.add(ItemDef("glowcap_lantern", "Glowcap Lantern", ItemType.GEAR, 500, 0xFF3AD8A0, slot = Slot.TRINKET, lvl = 13, bonus = mapOf("xp" to 0.12, "drop" to 0.05)))
+    l.add(ItemDef("thorn_charm", "Thorn Charm", ItemType.GEAR, 1600, 0xFFFF7A5A, slot = Slot.TRINKET, lvl = 21, bonus = mapOf("crit" to 0.06, "critd" to 0.20)))
+    l.add(ItemDef("royal_seal", "Royal Seal", ItemType.GEAR, 5000, 0xFFFF9A3D, slot = Slot.TRINKET, lvl = 32, bonus = mapOf("dmg" to 0.25, "hp" to 0.15)))
     l.add(ItemDef("crystal_lens", "Crystal Lens", ItemType.GEAR, 250, 0xFF7DF9FF, slot = Slot.TRINKET, lvl = 10, bonus = mapOf("crit" to 0.05, "xp" to 0.05)))
     l.add(ItemDef("spore_talisman", "Spore Talisman", ItemType.GEAR, 700, 0xFFD0FF5A, slot = Slot.TRINKET, lvl = 15, bonus = mapOf("drop" to 0.20)))
     l.add(ItemDef("starbloom_pendant", "Starbloom Pendant", ItemType.GEAR, 1200, 0xFFFFE27A, slot = Slot.TRINKET, lvl = 18, bonus = mapOf("afk" to 0.15, "xp" to 0.05)))
     l.add(ItemDef("hive_heart", "Hive Heart", ItemType.GEAR, 3000, 0xFFC6FF3D, slot = Slot.TRINKET, lvl = 28, bonus = mapOf("dmg" to 0.20, "hp" to 0.10)))
-    l.add(ItemDef("queen_crown", "Queen's Crown", ItemType.GEAR, 12000, 0xFFFF5BE1, slot = Slot.TRINKET, lvl = 35, bonus = mapOf("dmg" to 0.25, "afk" to 0.10, "drop" to 0.20), desc = "Dropped by the Hive Queen."))
+    l.add(ItemDef("queen_crown", "Queen's Crown", ItemType.GEAR, 12000, 0xFFFF5BE1, slot = Slot.TRINKET, lvl = 36, bonus = mapOf("dmg" to 0.25, "afk" to 0.10, "drop" to 0.20), desc = "Dropped by the Hive Queen."))
     return LinkedHashMap<String, ItemDef>().also { m -> l.forEach { m[it.id] = it } }
 }
 
@@ -251,23 +275,48 @@ data class MonsterDef(
 )
 
 val MONSTERS: Map<String, MonsterDef> = listOf(
+    // stage 1 · Crater Fields
     MonsterDef("rock_mite", "Rock Mite", 1, 12.0, 3.0, 6.0, 2, 28f, Shape.BUG, 0xFF9C8B7A,
-        listOf(Drop("mite_shell", 0.35), Drop("copper_ore", 0.08), Drop("copper_helmet", 0.004))),
+        listOf(Drop("mite_shell", 0.35), Drop("copper_ore", 0.06), Drop("copper_helmet", 0.004))),
     MonsterDef("glow_slug", "Glow Slug", 3, 24.0, 5.0, 8.0, 4, 18f, Shape.SLUG, 0xFF7CFFB2,
         listOf(Drop("slug_gel", 0.35), Drop("moss_puff", 0.05), Drop("med_gel", 0.03))),
-    MonsterDef("crystal_crawler", "Crystal Crawler", 7, 70.0, 11.0, 11.0, 9, 32f, Shape.BUG, 0xFF7DF9FF,
-        listOf(Drop("crystal_leg", 0.30), Drop("iron_ore", 0.08), Drop("iron_helmet", 0.003))),
-    MonsterDef("shard_bat", "Shard Bat", 10, 95.0, 15.0, 14.0, 12, 40f, Shape.BAT, 0xFFB0A0FF,
-        listOf(Drop("bat_wing", 0.30), Drop("prism_shard", 0.05), Drop("med_gel", 0.03)), flying = true),
-    MonsterDef("spore_shambler", "Spore Shambler", 15, 230.0, 26.0, 18.0, 22, 16f, Shape.SLUG, 0xFFD0FF5A,
+    // stage 2 · Rustwind Dunes
+    MonsterDef("dune_skitter", "Dune Skitter", 5, 40.0, 8.0, 10.0, 6, 38f, Shape.BUG, 0xFFD8A060,
+        listOf(Drop("dune_shell", 0.32), Drop("copper_ore", 0.08), Drop("copper_armor", 0.003))),
+    MonsterDef("sand_bat", "Sand Bat", 7, 60.0, 10.0, 12.0, 8, 40f, Shape.BAT, 0xFFE8C080,
+        listOf(Drop("sand_wing", 0.30), Drop("med_gel", 0.03)), flying = true),
+    // stage 3 · Crystal Caves
+    MonsterDef("crystal_crawler", "Crystal Crawler", 9, 85.0, 13.0, 14.0, 10, 32f, Shape.BUG, 0xFF7DF9FF,
+        listOf(Drop("crystal_leg", 0.30), Drop("iron_ore", 0.07), Drop("iron_helmet", 0.003))),
+    MonsterDef("shard_bat", "Shard Bat", 11, 115.0, 16.0, 16.0, 12, 42f, Shape.BAT, 0xFFB0A0FF,
+        listOf(Drop("bat_wing", 0.30), Drop("prism_shard", 0.04), Drop("med_gel", 0.03)), flying = true),
+    // stage 4 · Glowcap Grotto
+    MonsterDef("cap_slug", "Glowcap Slug", 13, 160.0, 20.0, 19.0, 15, 18f, Shape.SLUG, 0xFF3AD8A0,
+        listOf(Drop("cap_goo", 0.30), Drop("moss_puff", 0.08), Drop("med_gel", 0.04)), size = 1.15f),
+    MonsterDef("gem_lizard", "Gem Lizard", 15, 220.0, 24.0, 22.0, 18, 46f, Shape.LIZARD, 0xFF7DF9C0,
+        listOf(Drop("gem_scale", 0.28), Drop("prism_shard", 0.06), Drop("iron_armor", 0.003))),
+    // stage 5 · Spore Jungle
+    MonsterDef("spore_shambler", "Spore Shambler", 17, 300.0, 29.0, 26.0, 22, 16f, Shape.SLUG, 0xFFD0FF5A,
         listOf(Drop("spore_sack", 0.30), Drop("spore_stalk", 0.06), Drop("med_gel", 0.04)), size = 1.3f),
-    MonsterDef("fang_lizard", "Fang Lizard", 19, 330.0, 34.0, 22.0, 30, 44f, Shape.LIZARD, 0xFF5AFF8A,
+    MonsterDef("fang_lizard", "Fang Lizard", 19, 400.0, 35.0, 30.0, 26, 46f, Shape.LIZARD, 0xFF5AFF8A,
         listOf(Drop("lizard_fang", 0.28), Drop("starbloom", 0.03), Drop("prism_armor", 0.002))),
-    MonsterDef("hive_drone", "Hive Drone", 24, 520.0, 48.0, 28.0, 45, 46f, Shape.BAT, 0xFFC6FF3D,
-        listOf(Drop("hive_chitin", 0.30), Drop("void_ore", 0.05), Drop("nano_gel", 0.02)), flying = true),
-    MonsterDef("hive_warrior", "Hive Warrior", 28, 800.0, 65.0, 34.0, 60, 30f, Shape.BUG, 0xFFFFD23D,
+    // stage 6 · Thorn Canopy
+    MonsterDef("thorn_bat", "Thorn Bat", 21, 520.0, 42.0, 35.0, 30, 46f, Shape.BAT, 0xFFFF7A5A,
+        listOf(Drop("thorn_wing", 0.28), Drop("starbloom", 0.03), Drop("nano_gel", 0.015)), flying = true),
+    MonsterDef("vine_crawler", "Vine Crawler", 23, 680.0, 50.0, 40.0, 35, 30f, Shape.BUG, 0xFF8ACF4A,
+        listOf(Drop("vine_silk", 0.28), Drop("spore_stalk", 0.05), Drop("prism_helmet", 0.002)), size = 1.2f),
+    // stage 7 · Hive Outskirts
+    MonsterDef("hive_drone", "Hive Drone", 25, 880.0, 60.0, 46.0, 42, 46f, Shape.BAT, 0xFFC6FF3D,
+        listOf(Drop("hive_chitin", 0.30), Drop("void_ore", 0.04), Drop("nano_gel", 0.02)), flying = true),
+    MonsterDef("hive_warrior", "Hive Warrior", 28, 1150.0, 72.0, 52.0, 50, 30f, Shape.BUG, 0xFFFFD23D,
         listOf(Drop("mandible", 0.25), Drop("hive_chitin", 0.15), Drop("feral_helmet", 0.002)), size = 1.35f),
-    MonsterDef("hive_queen", "Hive Queen", 35, 30000.0, 120.0, 3000.0, 2500, 22f, Shape.QUEEN, 0xFFFF5BE1,
+    // stage 8 · Hive Tunnels
+    MonsterDef("hive_spitter", "Hive Spitter", 31, 1500.0, 86.0, 60.0, 60, 20f, Shape.SLUG, 0xFFE0FF5A,
+        listOf(Drop("acid_gland", 0.26), Drop("void_ore", 0.05), Drop("nano_gel", 0.025)), size = 1.3f),
+    MonsterDef("royal_guard", "Royal Guard", 33, 1950.0, 100.0, 68.0, 72, 34f, Shape.BUG, 0xFFFF9A3D,
+        listOf(Drop("royal_plate", 0.24), Drop("mandible", 0.10), Drop("feral_armor", 0.002)), size = 1.45f),
+    // boss
+    MonsterDef("hive_queen", "Hive Queen", 36, 45000.0, 160.0, 4000.0, 3000, 22f, Shape.QUEEN, 0xFFFF5BE1,
         listOf(Drop("queen_jelly", 1.0)), size = 2.6f, boss = true),
 ).associateBy { it.id }
 
@@ -319,44 +368,76 @@ data class MapDef(
     val planet: Long,
     val plats: List<Plat> = emptyList(),
     val ropes: List<Rope> = emptyList(),
+    /** Map index reached through the left / right portal, or -1. */
+    val left: Int = -1,
+    val right: Int = -1,
+    /** Unlock rule: kills on [killsOn], or a skill level. */
+    val killsOn: Int = -1,
     val unlockKills: Int = 0,
+    val reqSkill: Skill? = null,
+    val reqSkillLvl: Int = 0,
     val maxMobs: Int = 7,
     val town: Boolean = false,
     val boss: Boolean = false,
+    val cave: Boolean = false,
     val stations: List<StationDef> = emptyList(),
     val blurb: String = "",
+    /** Position on the world map, 0..1. */
+    val mapX: Float = 0.5f,
+    val mapY: Float = 0.5f,
 ) {
     val all: List<Plat> = listOf(Plat(0f, width, 0f)) + plats
     val topY: Float = all.maxOf { it.y }
 }
 
 const val TOWN = 0
-const val BOSS_MAP = 5
+const val BOSS_MAP = 9
+const val SHALLOW_MINES = 10
+const val DEEP_MINES = 11
 
+/** Kepler-9: town, 8 combat stages, the boss, and the mining off-shoot. */
 val MAPS = listOf(
+    // 0
     MapDef(
         "Landing Zone", 1100f, emptyList(), emptyList(),
         0xFF0B1030, 0xFF2A1F55, 0xFF1C1940, 0xFF262150, 0xFF2B2A44, 0xFF6B6F95, 0xFFFFB35A,
+        left = SHALLOW_MINES, right = 1,
         town = true, maxMobs = 0,
         stations = listOf(
-            StationDef(StationKind.BUNKS, 200f),
-            StationDef(StationKind.TRADER, 420f),
+            StationDef(StationKind.BUNKS, 220f),
+            StationDef(StationKind.TRADER, 430f),
             StationDef(StationKind.FORGE, 650f),
-            StationDef(StationKind.STARMAP, 870f),
+            StationDef(StationKind.STARMAP, 860f),
         ),
         blurb = "Your colony's landing pad on Kepler-9. Trade, forge and plan.",
+        mapX = 0.34f, mapY = 0.52f,
     ),
+    // 1
     MapDef(
         "Crater Fields", 1700f, listOf("rock_mite", "glow_slug"),
-        listOf(NodeSpot("copper_vein", 780f, 3), NodeSpot("moss_patch", 1520f, 0)),
+        listOf(NodeSpot("moss_patch", 1520f, 0), NodeSpot("moss_patch", 780f, 3)),
         0xFF120A26, 0xFF5A2A4A, 0xFF3A2238, 0xFF4E2C40, 0xFF5A3A36, 0xFFB08060, 0xFF7DF9FF,
         plats = listOf(Plat(260f, 640f, 72f), Plat(900f, 1360f, 72f), Plat(520f, 1020f, 144f)),
         ropes = listOf(Rope(320f, 0, 1), Rope(1300f, 0, 2), Rope(600f, 1, 3), Rope(960f, 2, 3)),
-        blurb = "Dusty craters full of Rock Mites and Glow Slugs.",
+        left = TOWN, right = 2,
+        blurb = "Stage 1 · Dusty craters full of Rock Mites and Glow Slugs.",
+        mapX = 0.45f, mapY = 0.40f,
     ),
+    // 2
+    MapDef(
+        "Rustwind Dunes", 1900f, listOf("dune_skitter", "sand_bat"),
+        emptyList(),
+        0xFF1A0E08, 0xFF6A3A1A, 0xFF4A2A14, 0xFF5E3618, 0xFF6A4424, 0xFFD8A060, 0xFFFFB35A,
+        plats = listOf(Plat(200f, 600f, 70f), Plat(800f, 1300f, 110f), Plat(1450f, 1800f, 70f), Plat(450f, 950f, 175f)),
+        ropes = listOf(Rope(260f, 0, 1), Rope(860f, 0, 2), Rope(1750f, 0, 3), Rope(500f, 1, 4), Rope(900f, 2, 4)),
+        left = 1, right = 3, killsOn = 1, unlockKills = 60,
+        blurb = "Stage 2 · Rust-red dunes swept by howling wind.",
+        mapX = 0.52f, mapY = 0.22f,
+    ),
+    // 3
     MapDef(
         "Crystal Caves", 1800f, listOf("crystal_crawler", "shard_bat"),
-        listOf(NodeSpot("iron_vein", 640f, 4), NodeSpot("prism_node", 1350f, 5)),
+        emptyList(),
         0xFF040A1A, 0xFF10304A, 0xFF0E2238, 0xFF143048, 0xFF1C2A40, 0xFF4AB8D8, 0xFFB57BFF,
         plats = listOf(
             Plat(150f, 560f, 75f), Plat(700f, 1100f, 75f), Plat(1250f, 1650f, 75f),
@@ -366,36 +447,117 @@ val MAPS = listOf(
             Rope(210f, 0, 1), Rope(760f, 0, 2), Rope(1590f, 0, 3),
             Rope(500f, 1, 4), Rope(820f, 2, 4), Rope(1050f, 2, 5), Rope(1300f, 3, 5),
         ),
-        unlockKills = 80,
-        blurb = "Glittering tunnels. Bats swoop from the ceiling.",
+        left = 2, right = 4, killsOn = 2, unlockKills = 100, cave = true,
+        blurb = "Stage 3 · Glittering tunnels. Bats swoop from the ceiling.",
+        mapX = 0.61f, mapY = 0.40f,
     ),
+    // 4
+    MapDef(
+        "Glowcap Grotto", 1800f, listOf("cap_slug", "gem_lizard"),
+        listOf(NodeSpot("moss_patch", 1300f, 2)),
+        0xFF02100E, 0xFF0A3A34, 0xFF08281F, 0xFF0C3A2C, 0xFF16302A, 0xFF3AD8A0, 0xFF7DF9FF,
+        plats = listOf(Plat(150f, 700f, 80f), Plat(900f, 1500f, 80f), Plat(400f, 1100f, 160f), Plat(1200f, 1700f, 160f)),
+        ropes = listOf(Rope(220f, 0, 1), Rope(1440f, 0, 2), Rope(660f, 1, 3), Rope(1260f, 2, 4)),
+        left = 3, right = 5, killsOn = 3, unlockKills = 140, cave = true,
+        blurb = "Stage 4 · A damp grotto lit by giant glowing mushrooms.",
+        mapX = 0.58f, mapY = 0.66f,
+    ),
+    // 5
     MapDef(
         "Spore Jungle", 1800f, listOf("spore_shambler", "fang_lizard"),
         listOf(NodeSpot("spore_node", 850f, 0), NodeSpot("starbloom_node", 900f, 3)),
         0xFF06140C, 0xFF1E4A22, 0xFF123018, 0xFF1A4020, 0xFF22381E, 0xFF6FBF4A, 0xFFFFE27A,
         plats = listOf(Plat(200f, 700f, 78f), Plat(1000f, 1600f, 78f), Plat(450f, 1250f, 156f)),
         ropes = listOf(Rope(260f, 0, 1), Rope(1540f, 0, 2), Rope(640f, 1, 3), Rope(1060f, 2, 3)),
-        unlockKills = 150,
-        blurb = "Humid alien jungle. Mind the fangs.",
+        left = 4, right = 6, killsOn = 4, unlockKills = 180,
+        blurb = "Stage 5 · Humid alien jungle. Mind the fangs.",
+        mapX = 0.68f, mapY = 0.84f,
     ),
+    // 6
+    MapDef(
+        "Thorn Canopy", 1700f, listOf("thorn_bat", "vine_crawler"),
+        listOf(NodeSpot("starbloom_node", 700f, 4)),
+        0xFF051208, 0xFF1A3A12, 0xFF0E2A10, 0xFF163A14, 0xFF2A3A14, 0xFF8ACF4A, 0xFFFF7A5A,
+        plats = listOf(Plat(100f, 500f, 70f), Plat(650f, 1050f, 140f), Plat(1200f, 1600f, 70f), Plat(350f, 900f, 210f)),
+        ropes = listOf(Rope(160f, 0, 1), Rope(700f, 0, 2), Rope(1540f, 0, 3), Rope(450f, 1, 4), Rope(850f, 2, 4)),
+        left = 5, right = 7, killsOn = 5, unlockKills = 220,
+        blurb = "Stage 6 · High in the jungle canopy, among the thorns.",
+        mapX = 0.78f, mapY = 0.64f,
+    ),
+    // 7
     MapDef(
         "Hive Outskirts", 1800f, listOf("hive_drone", "hive_warrior"),
-        listOf(NodeSpot("void_vein", 900f, 2)),
+        emptyList(),
         0xFF140A04, 0xFF5A3A0A, 0xFF3A2408, 0xFF4E3010, 0xFF3A2A12, 0xFFC6A23D, 0xFFFF5BE1,
         plats = listOf(Plat(150f, 600f, 75f), Plat(500f, 1300f, 150f), Plat(1200f, 1650f, 75f)),
         ropes = listOf(Rope(210f, 0, 1), Rope(1590f, 0, 3), Rope(560f, 1, 2), Rope(1250f, 3, 2)),
-        unlockKills = 250,
-        blurb = "The edge of the Hive. Something huge waits deeper in.",
+        left = 6, right = 8, killsOn = 6, unlockKills = 260,
+        blurb = "Stage 7 · The edge of the Hive. The buzzing never stops.",
+        mapX = 0.83f, mapY = 0.42f,
     ),
+    // 8
+    MapDef(
+        "Hive Tunnels", 1950f, listOf("hive_spitter", "royal_guard"),
+        emptyList(),
+        0xFF0E0804, 0xFF3A2208, 0xFF2A1806, 0xFF3A220A, 0xFF3A2410, 0xFFC6A23D, 0xFFFF5BE1,
+        plats = listOf(
+            Plat(150f, 650f, 75f), Plat(800f, 1300f, 75f), Plat(1450f, 1850f, 75f),
+            Plat(400f, 1000f, 150f), Plat(1100f, 1600f, 150f),
+        ),
+        ropes = listOf(
+            Rope(210f, 0, 1), Rope(860f, 0, 2), Rope(1790f, 0, 3),
+            Rope(600f, 1, 4), Rope(950f, 2, 4), Rope(1250f, 2, 5), Rope(1500f, 3, 5),
+        ),
+        left = 7, right = BOSS_MAP, killsOn = 7, unlockKills = 300, cave = true,
+        blurb = "Stage 8 · Waxy tunnels guarded by the Queen's elite.",
+        mapX = 0.90f, mapY = 0.22f,
+    ),
+    // 9
     MapDef(
         "Queen's Chamber", 1200f, emptyList(), emptyList(),
         0xFF1A0414, 0xFF4A0A3A, 0xFF300828, 0xFF420C36, 0xFF2E0E26, 0xFFFF5BE1, 0xFFFF5BE1,
         plats = listOf(Plat(70f, 320f, 85f), Plat(880f, 1130f, 85f)),
         ropes = listOf(Rope(130f, 0, 1), Rope(1070f, 0, 2)),
-        unlockKills = 300, maxMobs = 0, boss = true,
-        blurb = "Boss arena. Costs a Hive Sigil to enter. Climb the ledges to dodge her slam.",
+        left = 8, killsOn = 8, unlockKills = 300, maxMobs = 0, boss = true, cave = true,
+        blurb = "Boss · Costs a Hive Sigil to enter. Climb the ledges to dodge her slam.",
+        mapX = 0.95f, mapY = 0.46f,
+    ),
+    // 10
+    MapDef(
+        "Shallow Mines", 1500f, emptyList(),
+        listOf(
+            NodeSpot("copper_vein", 330f, 0), NodeSpot("copper_vein", 760f, 2),
+            NodeSpot("iron_vein", 1150f, 1), NodeSpot("iron_vein", 560f, 3),
+        ),
+        0xFF0A0806, 0xFF2A1E14, 0xFF1E160E, 0xFF2A1E12, 0xFF3A2A1E, 0xFF8A6A4A, 0xFFE08A4A,
+        plats = listOf(Plat(950f, 1380f, 72f), Plat(450f, 900f, 72f), Plat(380f, 760f, 144f)),
+        ropes = listOf(Rope(1010f, 0, 1), Rope(500f, 0, 2), Rope(700f, 2, 3)),
+        left = DEEP_MINES, right = TOWN, maxMobs = 0, cave = true,
+        blurb = "Mining off-shoot under the Landing Zone. Copper and iron veins.",
+        mapX = 0.22f, mapY = 0.70f,
+    ),
+    // 11
+    MapDef(
+        "Deep Mines", 1600f, emptyList(),
+        listOf(
+            NodeSpot("prism_node", 420f, 1), NodeSpot("prism_node", 1200f, 0),
+            NodeSpot("void_vein", 820f, 3), NodeSpot("void_vein", 1380f, 2),
+        ),
+        0xFF06040A, 0xFF1A1030, 0xFF120C22, 0xFF1C1430, 0xFF2A2036, 0xFF6A5A8A, 0xFFB57BFF,
+        plats = listOf(Plat(250f, 650f, 75f), Plat(1150f, 1500f, 75f), Plat(600f, 1220f, 150f)),
+        ropes = listOf(Rope(320f, 0, 1), Rope(1440f, 0, 2), Rope(620f, 1, 3), Rope(1180f, 2, 3)),
+        right = SHALLOW_MINES, reqSkill = Skill.MINING, reqSkillLvl = 10, maxMobs = 0, cave = true,
+        blurb = "Cold, glittering depths. Prism and Void veins. Needs Mining Lv 10.",
+        mapX = 0.10f, mapY = 0.84f,
     ),
 )
+
+const val TELEPORTS_PER_DAY = 10
+const val TELEPORT_CAP = 200
+const val DAY_MS = 24L * 3600L * 1000L
+
+/** Account level (total of all character levels) needed for each character slot. */
+val SLOT_UNLOCK = listOf(0, 15, 40, 80, 130)
 
 // =====================================================================
 //  Forge recipes & shop
@@ -406,20 +568,24 @@ data class Recipe(val out: String, val qty: Int, val cost: List<Pair<String, Int
 private fun buildRecipes(): List<Recipe> {
     val r = mutableListOf<Recipe>()
     val mats = mapOf(
-        "iron" to Triple("iron_ore", "crystal_leg", "mite_shell"),
-        "prism" to Triple("prism_shard", "bat_wing", "iron_ore"),
-        "feral" to Triple("lizard_fang", "spore_sack", "prism_shard"),
+        "iron" to Triple("iron_ore", "crystal_leg", "dune_shell"),
+        "prism" to Triple("prism_shard", "gem_scale", "bat_wing"),
+        "feral" to Triple("lizard_fang", "vine_silk", "spore_sack"),
         "hive" to Triple("hive_chitin", "mandible", "void_ore"),
     )
     // consumables & trinkets first (most useful early)
     r.add(Recipe("med_gel", 3, listOf("slug_gel" to 4, "moss_puff" to 2), 10))
     r.add(Recipe("moss_charm", 1, listOf("moss_puff" to 15, "slug_gel" to 10), 40))
+    r.add(Recipe("dune_compass", 1, listOf("dune_shell" to 15, "sand_wing" to 10), 120))
+    r.add(Recipe("glowcap_lantern", 1, listOf("cap_goo" to 15, "gem_scale" to 8, "moss_puff" to 10), 500))
+    r.add(Recipe("thorn_charm", 1, listOf("thorn_wing" to 18, "vine_silk" to 10), 1600))
+    r.add(Recipe("royal_seal", 1, listOf("royal_plate" to 20, "acid_gland" to 12, "starbloom" to 10), 5000))
     r.add(Recipe("crystal_lens", 1, listOf("crystal_leg" to 15, "prism_shard" to 5), 300))
     r.add(Recipe("spore_talisman", 1, listOf("spore_sack" to 20, "spore_stalk" to 10), 800))
     r.add(Recipe("starbloom_pendant", 1, listOf("starbloom" to 12, "slug_gel" to 30), 1200))
     r.add(Recipe("nano_gel", 3, listOf("spore_sack" to 3, "starbloom" to 1), 60))
-    r.add(Recipe("hive_heart", 1, listOf("hive_chitin" to 30, "mandible" to 15, "starbloom" to 10), 3000))
-    r.add(Recipe("hive_sigil", 1, listOf("hive_chitin" to 20, "mandible" to 10, "starbloom" to 5), 2000))
+    r.add(Recipe("hive_heart", 1, listOf("hive_chitin" to 30, "mandible" to 15, "thorn_wing" to 10), 3000))
+    r.add(Recipe("hive_sigil", 1, listOf("royal_plate" to 12, "acid_gland" to 10, "hive_chitin" to 20), 2500))
     for (t in TIERS.drop(1)) {
         val (p, s, x) = mats.getValue(t.key)
         val c = t.value * 2
@@ -434,14 +600,18 @@ private fun buildRecipes(): List<Recipe> {
 
 val RECIPES: List<Recipe> = buildRecipes()
 
-val SHOP: List<Pair<String, Int>> = buildList {
-    add("med_gel" to 25)
-    for (c in Cls.values()) add(weaponId("copper", c) to 60)
-    add("copper_helmet" to 80)
-    add("copper_armor" to 120)
-    add("copper_pick" to 50)
-    add("copper_sickle" to 50)
+/** Trader stock: item, price, and the item that must be discovered first (null = always). */
+data class ShopEntry(val item: String, val price: Int, val needs: String? = null)
+
+val SHOP: List<ShopEntry> = buildList {
+    add(ShopEntry("med_gel", 25))
+    for (c in Cls.values()) add(ShopEntry(weaponId("copper", c), 60))
+    add(ShopEntry("copper_pick", 50))
+    add(ShopEntry("copper_sickle", 50))
+    add(ShopEntry("copper_helmet", 80, "copper_ore"))
+    add(ShopEntry("copper_armor", 120, "copper_ore"))
+    add(ShopEntry("nano_gel", 90, "nano_gel"))
 }
 
-const val MAX_HEROES = 3
+const val MAX_HEROES = 5
 const val AFK_CAP_SECONDS = 24 * 3600.0

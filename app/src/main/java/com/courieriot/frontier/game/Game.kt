@@ -39,7 +39,14 @@ class Game {
         toastT = 2.6f
     }
 
+    private var refillT = 0f
+
     fun step(dt: Float) {
+        refillT -= dt
+        if (refillT <= 0f) {
+            refillT = 5f
+            acc.refillTeleports(System.currentTimeMillis())
+        }
         world.step(dt)
         if (toastT > 0f) {
             toastT -= dt
@@ -50,7 +57,7 @@ class Game {
     // ---------------- heroes ----------------
 
     fun createHero(name: String, cls: Cls) {
-        if (acc.heroes.size >= MAX_HEROES) return
+        if (acc.heroes.isNotEmpty() && !canRecruit()) return
         parkActive()
         val h = Hero(name.ifBlank { cls.title }.take(14), cls)
         h.equip[Slot.WEAPON] = weaponId("copper", cls)
@@ -60,6 +67,7 @@ class Game {
             acc.add("copper_sickle", 1)
         }
         acc.heroes.add(h)
+        acc.seenItems.add(weaponId("copper", cls))
         acc.active = acc.heroes.size - 1
         h.map = TOWN
         world.enter(TOWN, 300f)
@@ -93,6 +101,7 @@ class Game {
     /** Put the active hero back into the live world where it was parked. */
     fun resumeHero(h: Hero) {
         val idx = if (h.map == BOSS_MAP) BOSS_MAP - 1 else h.map.coerceIn(0, MAPS.size - 1)
+        h.map = idx
         val spot = MAPS[idx].nodes.getOrNull(h.nodeIdx)
         world.enter(idx, spot?.x?.minus(28f) ?: 120f, spot?.plat ?: 0)
         if (h.activity == Activity.GATHER && spot != null) world.targetNode = h.nodeIdx
@@ -102,16 +111,52 @@ class Game {
 
     // ---------------- travel ----------------
 
+    fun mapUnlocked(i: Int): Boolean = acc.mapUnlocked(i, hero)
+
+    fun unlockText(i: Int): String {
+        val m = MAPS[i]
+        val parts = ArrayList<String>()
+        if (m.killsOn >= 0) parts.add("${minOf(acc.mapKills[m.killsOn], m.unlockKills)}/${m.unlockKills} kills in ${MAPS[m.killsOn].name}")
+        if (m.reqSkill != null) parts.add("${m.reqSkill.title} Lv ${m.reqSkillLvl}")
+        if (i == BOSS_MAP) parts.add("a Hive Sigil to enter")
+        return if (parts.isEmpty()) "Open" else parts.joinToString(" · ")
+    }
+
     fun lockReason(i: Int): String {
         val m = MAPS[i]
         return when {
-            !acc.mapUnlocked(i) -> "${m.name} locked: ${acc.mapKills[i - 1]}/${m.unlockKills} kills in ${MAPS[i - 1].name}"
+            !mapUnlocked(i) -> "${m.name} locked: ${unlockText(i)}"
             i == BOSS_MAP && acc.count("hive_sigil") == 0 -> "Need a Hive Sigil (craft it at the Forge)"
             else -> ""
         }
     }
 
-    fun canTravel(i: Int): Boolean = acc.mapUnlocked(i) && (i != BOSS_MAP || acc.count("hive_sigil") > 0 || world.mapIdx == BOSS_MAP)
+    fun canTravel(i: Int): Boolean = mapUnlocked(i) && (i != BOSS_MAP || acc.count("hive_sigil") > 0 || world.mapIdx == BOSS_MAP)
+
+    /** Teleports are free to the Landing Zone; everywhere else costs one charge. */
+    fun teleportCost(i: Int): Int = if (i == TOWN) 0 else 1
+
+    fun canTeleport(i: Int): Boolean =
+        i != world.mapIdx && i in acc.seenMaps && canTravel(i) && acc.teleports >= teleportCost(i)
+
+    fun teleport(i: Int): Boolean {
+        if (!canTeleport(i)) {
+            when {
+                i !in acc.seenMaps -> toast("Travel there on foot first")
+                !canTravel(i) -> toast(lockReason(i))
+                acc.teleports < teleportCost(i) -> toast("No teleports left. +$TELEPORTS_PER_DAY every 24h")
+            }
+            return false
+        }
+        val cost = teleportCost(i)
+        if (!travel(i)) return false
+        acc.teleports -= cost
+        return true
+    }
+
+    fun recipeKnown(r: Recipe): Boolean = acc.seen(r.out) || r.cost.any { acc.seen(it.first) }
+    fun shopVisible(e: ShopEntry): Boolean = e.needs == null || acc.seen(e.needs)
+    fun canRecruit(): Boolean = acc.heroes.size < acc.slotsUnlocked
 
     fun travel(i: Int, x: Float? = null): Boolean {
         if (i == world.mapIdx) return true
@@ -225,16 +270,25 @@ class Game {
         acc.credits >= r.credits && r.cost.all { (id, n) -> acc.count(id) >= n }
 
     fun craft(r: Recipe, times: Int = 1) {
+        val h = hero ?: return
         var made = 0
+        var bonus = 0
+        var ups = 0
+        val chance = h.power(Skill.SMITHING)
         repeat(times) {
             if (!canCraft(r)) return@repeat
             r.cost.forEach { (id, n) -> acc.take(id, n) }
             acc.credits -= r.credits
-            acc.add(r.out, r.qty)
-            made++
+            var q = r.qty
+            if (Random.nextDouble() < chance) { q += r.qty; bonus += r.qty }
+            acc.add(r.out, q)
+            made += q
+            val value = r.cost.sumOf { (id, n) -> (item(id)?.value ?: 1) * n } + r.credits / 10
+            ups += h.addSkillXp(Skill.SMITHING, 4.0 + value * 0.4)
         }
         if (made > 0) {
-            toast("Forged ${r.qty * made}x ${item(r.out)?.name}")
+            toast("Forged ${made}x ${item(r.out)?.name}" + (if (bonus > 0) " (+$bonus bonus!)" else "") + (if (ups > 0) " · Smithing Lv ${h.skillLvl[Skill.SMITHING]}" else ""))
+            world.invalidateStats()
             dirty = true
         }
     }
@@ -304,11 +358,15 @@ class Game {
                     val md = MONSTERS.getValue(id)
                     val k = roundRand(per)
                     r.kills += k
+                    acc.monsterKills[id] = (acc.monsterKills[id] ?: 0) + k
                     r.xp += k * md.xp * d.xpMult
                     r.credits += k * md.credits.toDouble()
                     for (dr in md.drops) {
                         val n = roundRand(k * dr.chance * d.drop)
-                        if (n > 0) r.items[dr.item] = (r.items[dr.item] ?: 0) + n
+                        if (n > 0) {
+                            r.items[dr.item] = (r.items[dr.item] ?: 0) + n
+                            acc.seenDrops.getOrPut(id) { HashSet() }.add(dr.item)
+                        }
                     }
                 }
                 acc.mapKills[h.map] += r.kills
@@ -321,8 +379,8 @@ class Game {
                 val n = roundRand(swings * h.power(node.skill, d) / node.hardness)
                 if (n > 0) r.items[node.item] = n
                 r.skill = node.skill
-                r.skillXp = n * node.xp
-                r.skillLevels = h.addSkillXp(node.skill, r.skillXp)
+                r.skillXp = n * node.xp * h.skillXpMult(node.skill)
+                r.skillLevels = h.addSkillXp(node.skill, n * node.xp)
             }
         }
         r.levels = h.addXp(r.xp)
