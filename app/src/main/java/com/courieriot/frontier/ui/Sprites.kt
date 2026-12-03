@@ -150,6 +150,19 @@ object Sprites {
             ".....KKKKKkKKKKk......",
         ),
     )
+    /** Passing pose between the two strides (legs together, knees bent). */
+    val heroPass = Sprite(
+        heroTop + listOf(
+            ".....PPPPPPPPPPP......",
+            ".....PPPPPPPPPPp......",
+            "......PPPPpPPPp.......",
+            "......PPPp.PPPp.......",
+            ".......PPp.PPp........",
+            ".......ppp.ppp........",
+            "......KKKKkKKKk.......",
+            "......KKKKKkKKKk......",
+        ),
+    )
     /** Back view for climbing ropes. */
     val heroClimb = Sprite(
         listOf(
@@ -483,7 +496,9 @@ object Sprites {
         "............", ".....kk.....", "............",
     )
 
-    fun iconFor(d: ItemDef): Sprite = when (d.slot) {
+    fun iconFor(d: ItemDef): Sprite = ItemArt.get(d.id) ?: sharedIcon(d)
+
+    private fun sharedIcon(d: ItemDef): Sprite = when (d.slot) {
         Slot.WEAPON -> when (d.cls) {
             Cls.GUNSLINGER -> iBlaster
             Cls.VOIDMAGE -> iFocus

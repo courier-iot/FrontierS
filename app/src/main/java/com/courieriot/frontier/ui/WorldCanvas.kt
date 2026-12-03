@@ -554,6 +554,12 @@ private const val HERO_P = 1.3f
 private fun mobSprite(m: Mob): Sprite {
     val f30 = (m.anim * 30f).toInt()
     val step = (f30 / 6) % 2 == 0
+    MonsterArt.get(m.def.id)?.let { f ->
+        // 4-frame cycles: fliers flap at 12 fps, walkers step at 10, slugs crawl at 8; idle monsters hold still and breathe
+        val fps = if (m.def.flying) 12f else if (m.def.shape == Shape.SLUG) 8f else 10f
+        val idx = if (mobMoving(m)) (m.anim * fps).toInt() % f.size else 0
+        return f[idx]
+    }
     return when (m.def.shape) {
         Shape.BUG -> if (step) Sprites.bug else Sprites.bug2
         Shape.SLUG -> if ((f30 / 9) % 2 == 0) Sprites.slug else Sprites.slug2
@@ -562,6 +568,8 @@ private fun mobSprite(m: Mob): Sprite {
         Shape.QUEEN -> Sprites.queen
     }
 }
+
+private fun mobMoving(m: Mob): Boolean = m.def.flying || !m.resting || m.aggro || m.dash > 0f
 
 private fun mobHeight(m: Mob): Float = mobSprite(m).h * MOB_P * m.size
 
@@ -581,7 +589,11 @@ private fun DrawScope.drawMob(m: Mob, x0: Float, bottom: Float, scale: Float) {
     val kb = (m.knock / 0.18f).coerceIn(0f, 1f)
     val x = x0 - m.dir * kb * 4f * scale
     val spawnK = 1f - (m.spawnT / 0.4f).coerceIn(0f, 1f)
-    val breathe = if (m.def.shape == Shape.QUEEN) 1f + 0.03f * kotlin.math.sin(m.anim * 2f) else 1f
+    val breathe = when {
+        m.def.shape == Shape.QUEEN -> 1f + 0.03f * kotlin.math.sin(m.anim * 2f)
+        !mobMoving(m) -> 1f + 0.03f * kotlin.math.sin(m.anim * 3f)
+        else -> 1f
+    }
     val sy = (1f - kb * 0.12f) * spawnK.coerceAtLeast(0.05f) * breathe
     val alpha = spawnK.coerceAtLeast(0.2f)
     if (m.def.flying) {
@@ -605,6 +617,12 @@ private fun DrawScope.drawMob(m: Mob, x0: Float, bottom: Float, scale: Float) {
             'O' -> outline
             'e' -> if (m.aggro) Color(0xFFFF4D6D) else Color(0xFFF0F6FF)
             'E' -> Color(0xFF101018)
+            'W' -> if (flash) Color.White else Color(0xFFF0F6FF)
+            'y' -> if (flash) Color.White else Color(0xFFFFD25A)
+            'r' -> if (flash) Color.White else Color(0xFFFF4D6D)
+            'k' -> if (flash) Color(0xFFE0E0E0) else Color(0xFF1A1420)
+            'b' -> if (flash) Color.White else Color(0xFF3DE0FF)
+            'g' -> if (flash) Color.White else Color(0xFF4DFFA6)
             else -> null
         }
     }
@@ -628,7 +646,7 @@ private fun DrawScope.drawHero(world: World, hero: Hero, x: Float, groundY: Floa
         world.moving && world.mode == Mode.WALK -> when ((world.walkAnim / 7f).toInt() % 4) {
             0 -> Sprites.heroWalk1
             2 -> Sprites.heroWalk2
-            else -> Sprites.heroIdle
+            else -> Sprites.heroPass
         }
         else -> Sprites.heroIdle
     }

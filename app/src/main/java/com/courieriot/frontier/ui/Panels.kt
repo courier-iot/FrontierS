@@ -1,6 +1,8 @@
 package com.courieriot.frontier.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -137,12 +139,23 @@ fun ItemGlyph(
                     'w' -> c.lighten(0.55f)
                     'k' -> if (d == null || !known) Pal.Dim else Color(0xFF6A5A4A)
                     'O' -> Color(0xFF0C0A14)
+                    'd' -> Color(0xFF3A3F5A)
+                    's' -> Color(0xFFC0CCD8)
+                    'y' -> Color(0xFFFFD25A)
+                    'r' -> Color(0xFFFF4D6D)
+                    'v' -> Color(0xFFB57BFF)
+                    'b' -> Color(0xFF3DE0FF)
+                    'g' -> Color(0xFF4DFFA6)
+                    'W' -> Color(0xFFF0F6FF)
+                    'o' -> Color(0xFFFF9A3D)
+                    'p' -> Color(0xFFFF5BE1)
                     else -> null
                 }
             }
             val pp = minOf(this.size.width / img.width, this.size.height / img.height).coerceAtMost(p * 1.2f)
             drawPixels(img, this.size.width / 2f, this.size.height / 2f + img.height * pp / 2f, pp, false, 1f, alpha)
         }
+        if (d != null && known && !dim && d.id in RARE_SHIMMER) Shimmer()
         if (plus > 0) {
             T(
                 "+$plus", Pal.Gold, 9.sp, bold = true,
@@ -229,6 +242,37 @@ private fun Compare(label: String, now: Double, new: Double) {
 }
 
 /** Where a popup's item lives: decides which actions it offers. INFO is read-only; SHOP offers buying. */
+/** Rare items get a slow light sweep across their icon. */
+val RARE_SHIMMER = setOf(
+    "star_fragment", "starlit_charm", "ancient_codex", "kepler_heart", "queen_jelly", "bag_queen", "tome_grand",
+    "queen_vanguard", "queen_gunslinger", "queen_voidmage", "queen_helm", "queen_mantle", "queen_crown",
+)
+
+@Composable
+private fun Shimmer() {
+    val tr = androidx.compose.animation.core.rememberInfiniteTransition(label = "shimmer")
+    val k by tr.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            androidx.compose.animation.core.tween(2600, easing = androidx.compose.animation.core.LinearEasing),
+        ),
+        label = "k",
+    )
+    Canvas(Modifier.fillMaxSize()) {
+        // the band crosses during the first ~40% of the loop, then the icon rests
+        val w = size.width
+        val x = -w + k * w * 4.5f
+        drawRect(
+            androidx.compose.ui.graphics.Brush.linearGradient(
+                listOf(Color.Transparent, Color.White.copy(alpha = 0.38f), Color.Transparent),
+                start = Offset(x, 0f),
+                end = Offset(x + w * 0.55f, size.height),
+            ),
+        )
+    }
+}
+
 enum class Where { EQUIPPED, INV, CHEST, SHOP, INFO }
 
 /** One grid cell: an item id (may be a gear instance), its definition and how many. */
