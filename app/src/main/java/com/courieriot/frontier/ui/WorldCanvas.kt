@@ -36,6 +36,7 @@ import com.courieriot.frontier.game.Mode
 import com.courieriot.frontier.game.Fx
 import com.courieriot.frontier.game.FxKind
 import com.courieriot.frontier.game.Mob
+import com.courieriot.frontier.game.DEATH_T
 import com.courieriot.frontier.game.NODES
 import com.courieriot.frontier.game.Shape
 import com.courieriot.frontier.game.Skill
@@ -318,7 +319,14 @@ private fun DrawScope.drawWorldRest(world: World, hero: Hero, pens: Pens, showDm
 
     // ---- mobs ----
     for (m in world.mobs) {
-        if (!m.alive) continue
+        if (!m.alive) {
+            // death: a white flash and a last recoil, then the body squashes flat and fades
+            if (m.deathT > 0f && !m.def.boss) {
+                val dx = sx(m.x)
+                if (dx > -120f && dx < w + 120f) drawMob(m, dx, sy(m.y), scale)
+            }
+            continue
+        }
         val x = sx(m.x)
         if (x < -120f || x > w + 120f) continue
         drawMob(m, x, sy(m.y), scale)
@@ -554,10 +562,12 @@ private const val HERO_P = 1.3f
 private fun mobSprite(m: Mob): Sprite {
     val f30 = (m.anim * 30f).toInt()
     val step = (f30 / 6) % 2 == 0
-    MonsterArt.get(m.def.id)?.let { f ->
-        // 4-frame cycles: fliers flap at 12 fps, walkers step at 10, slugs crawl at 8; idle monsters hold still and breathe
+    MonsterArt.get(m.def.id, if (m.def.boss) 0 else m.rank, m.def.flying)?.let { f ->
+        // 4-frame cycles: fliers flap at 12 fps, walkers step at 10, slugs crawl at 8; idle monsters hold still and breathe.
+        // Frame 4 is the attack lunge, shown during the wind-up and on death (a last recoil).
+        if (m.windup > 0f || !m.alive) return f[4]
         val fps = if (m.def.flying) 12f else if (m.def.shape == Shape.SLUG) 8f else 10f
-        val idx = if (mobMoving(m)) (m.anim * fps).toInt() % f.size else 0
+        val idx = if (mobMoving(m)) (m.anim * fps).toInt() % 4 else 0
         return f[idx]
     }
     return when (m.def.shape) {
@@ -576,7 +586,7 @@ private fun mobHeight(m: Mob): Float = mobSprite(m).h * MOB_P * m.size
 private fun DrawScope.drawMob(m: Mob, x0: Float, bottom: Float, scale: Float) {
     val s = mobSprite(m)
     val main = Color(m.def.color)
-    val flash = m.flash > 0f
+    val flash = m.flash > 0f || (!m.alive && m.deathT > DEATH_T * 0.7f)
     val light = if (flash) Color.White else main.lighten(0.35f)
     val body = if (flash) Color.White else main
     val dark = if (flash) Color(0xFFE0E0E0) else main.shade(0.6f)
@@ -594,8 +604,10 @@ private fun DrawScope.drawMob(m: Mob, x0: Float, bottom: Float, scale: Float) {
         !mobMoving(m) -> 1f + 0.03f * kotlin.math.sin(m.anim * 3f)
         else -> 1f
     }
-    val sy = (1f - kb * 0.12f) * spawnK.coerceAtLeast(0.05f) * breathe
-    val alpha = spawnK.coerceAtLeast(0.2f)
+    val dying = !m.alive
+    val dk = if (dying) 1f - (m.deathT / DEATH_T).coerceIn(0f, 1f) else 0f
+    val sy = (1f - kb * 0.12f) * spawnK.coerceAtLeast(0.05f) * breathe * (1f - dk * 0.75f)
+    val alpha = if (dying) (1f - dk).coerceIn(0f, 1f) else spawnK.coerceAtLeast(0.2f)
     if (m.def.flying) {
         drawOval(Color.Black.copy(alpha = 0.25f), Offset(x - 10f * scale, bottom + (m.y - m.floor) * scale - 2f * scale), Size(20f * scale, 4f * scale))
     } else {

@@ -3,6 +3,7 @@ package com.courieriot.frontier.platform
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -16,7 +17,10 @@ class Settings(context: Context) {
     var haptics by mutableStateOf(p.getBoolean("haptics", true))
     var dmgNumbers by mutableStateOf(p.getBoolean("dmgNumbers", true))
     var shake by mutableStateOf(p.getBoolean("shake", true))
-    var saver30 by mutableStateOf(p.getBoolean("saver30", false))
+    /** Frame cap: 60 (smooth), 30 or 20 (battery saver). Older "saver30" setting carries over. */
+    var fps by mutableIntStateOf(p.getInt("fps", if (p.getBoolean("saver30", false)) 30 else 60))
+    var notify by mutableStateOf(p.getBoolean("notify", false))
+    var checkUpdates by mutableStateOf(p.getBoolean("checkUpdates", true))
     var menuLeft by mutableStateOf(p.getBoolean("menuLeft", false))
     var autoSkills by mutableStateOf(p.getBoolean("autoSkills", true))
     var autoDeposit by mutableStateOf(p.getBoolean("autoDeposit", true))
@@ -33,7 +37,9 @@ class Settings(context: Context) {
             .putBoolean("haptics", haptics)
             .putBoolean("dmgNumbers", dmgNumbers)
             .putBoolean("shake", shake)
-            .putBoolean("saver30", saver30)
+            .putInt("fps", fps)
+            .putBoolean("notify", notify)
+            .putBoolean("checkUpdates", checkUpdates)
             .putBoolean("menuLeft", menuLeft)
             .putBoolean("autoSkills", autoSkills)
             .putBoolean("autoDeposit", autoDeposit)
@@ -49,6 +55,9 @@ class Settings(context: Context) {
         /** Read-only access for the background backup worker. */
         fun backupFolder(context: Context): String? =
             context.getSharedPreferences("settings", Context.MODE_PRIVATE).getString("backupUri", null)
+
+        fun notifyOn(context: Context): Boolean =
+            context.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("notify", false)
 
         fun nightlyOn(context: Context): Boolean =
             context.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("nightly", true)

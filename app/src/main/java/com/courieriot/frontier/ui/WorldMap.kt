@@ -207,6 +207,18 @@ fun WorldMapScreen(vm: GameVM) {
                     .background(Color(0xB3070A18))
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             )
+            // other worlds: shown but locked until they're released
+            Row(
+                Modifier.align(Alignment.BottomStart).padding(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                PixelButton("WORLD 1 · KEPLER-9", Pal.Cyan, small = true) {}
+                for (wd in com.courieriot.frontier.game.WORLDS.drop(1)) {
+                    PixelButton("🔒 WORLD ${wd.num} · ${wd.name}", Pal.Dim, small = true, sub = "coming soon") {
+                        vm.game.toast("World ${wd.num} isn't open yet. It arrives in a future update!")
+                    }
+                }
+            }
         }
         Spacer(Modifier.width(10.dp))
         Column(

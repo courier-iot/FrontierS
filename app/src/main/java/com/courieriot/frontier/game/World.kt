@@ -45,6 +45,8 @@ class Mob(val uid: Int, val def: MonsterDef, var x: Float, var plat: Int, var fl
     /** Knockback timer: > 0 right after being hit. */
     var knock = 0f
     var spawnT = 0.4f
+    /** Seconds left on the death animation (renderer keeps drawing the body while > 0). */
+    var deathT = 0f
 
     val size: Float get() = def.size * sizeMul
     val y: Float get() = floor + if (def.flying) (34f + sin(anim * 3f) * 6f) * (1f - dive) + 4f * dive else 0f
@@ -84,6 +86,9 @@ class LootFx(var x: Float, var y: Float, val color: Long, var t: Float = 0f)
 class Burst(val x: Float, val y: Float, val radius: Float, val color: Long, var life: Float, val max: Float = life)
 
 /** Attack / ability animation drawn around the hero or a target. */
+/** How long a defeated monster's death animation plays. */
+const val DEATH_T = 0.45f
+
 enum class FxKind { SLASH, CLEAVE, MUZZLE, CAST, RIFT, SPARK, POOF, SPAWN, LEVEL, DUST, SLAM, AURA, BEAM, METEOR, SHOCKWAVE }
 
 class Fx(
@@ -1091,12 +1096,14 @@ class World(private val game: Game) {
 
     private fun kill(h: Hero, d: Derived, m: Mob) {
         m.alive = false
+        m.deathT = DEATH_T
         m.respawn = 3.5f * (1f - 0.12f * game.acc.up("respawn"))
         if (targetMob == m.uid) targetMob = -1
         val acc = game.acc
         if (m.rank == 2) m.respawn = 1e9f
         val xp = m.def.xp * m.rewardMul * d.xpMult * (if (flareActive()) 2.0 else 1.0) * outlevelMult(h.lvl, m.def.lvl)
         val ups = h.addXp(xp)
+        acc.bump("earn:xp", xp.toLong().coerceAtLeast(1))
         game.sound(Sfx.DEATH)
         text(m.x, m.y + m.height + 18f, "+${fmt(xp)} XP", 0xFFB57BFF)
         if (ups > 0) levelUp(h)
@@ -1293,9 +1300,12 @@ class World(private val game: Game) {
         val h = game.hero
         if (g.id == CREDITS_ID) {
             acc.credits += g.qty.toDouble()
+            acc.bump("earn:credits", g.qty.toLong())
             if (fx) game.sound(Sfx.COIN)
         } else if (g.id in acc.autoSell) {
             acc.credits += (item(g.id)?.value ?: 0).toDouble() * g.qty
+            acc.bump("earn:credits", ((item(g.id)?.value ?: 0) * g.qty).toLong())
+            acc.bump("earn:drops", g.qty.toLong())
             acc.seenItems.add(g.id)
             if (fx) game.sound(Sfx.COIN)
         } else {
@@ -1311,6 +1321,7 @@ class World(private val game: Game) {
             }
             val pickId = if (isGear) game.mintGear(g.id, roll = true, luck = g.luck) else g.id
             val left = if (h != null && fits) game.stash(h, pickId, g.qty) else g.qty
+            acc.bump("earn:drops", g.qty.toLong())
             if (left > 0) acc.add(pickId, left)
             g.src?.let { acc.seenDrops.getOrPut(it) { HashSet() }.add(g.id) }
             val d = item(g.id)
@@ -1373,6 +1384,7 @@ class World(private val game: Game) {
                 continue
             }
             m.anim += dt
+            if (!m.alive && m.deathT > 0f) m.deathT = max(0f, m.deathT - dt)
             m.flash = max(0f, m.flash - dt)
             m.knock = max(0f, m.knock - dt)
             m.spawnT = max(0f, m.spawnT - dt)

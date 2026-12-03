@@ -31,6 +31,9 @@ import com.courieriot.frontier.game.startQuest
 import com.courieriot.frontier.game.tickRefinery
 import com.courieriot.frontier.platform.Audio
 import com.courieriot.frontier.platform.Backups
+import com.courieriot.frontier.platform.Crash
+import com.courieriot.frontier.platform.Notify
+import com.courieriot.frontier.platform.Updates
 import com.courieriot.frontier.platform.Settings
 import com.courieriot.frontier.platform.SpriteSheets
 import com.courieriot.frontier.platform.Transfer
@@ -70,6 +73,12 @@ class GameVM(app: Application) : AndroidViewModel(app) {
     var panel by mutableStateOf<Tab?>(null)
     var worldMap by mutableStateOf(false)
     var showSettings by mutableStateOf(false)
+    /** Dimmed, low-power screen for leaving the game running (tap to wake). */
+    var idleScreen by mutableStateOf(false)
+    /** Newer release tag found on GitHub ("v1.9.0"), shown as a banner on the title screen. */
+    var updateTag by mutableStateOf<String?>(null)
+    /** A crash log from the last session exists and can be shared from Settings. */
+    var hasCrashLog by mutableStateOf(false)
     var creating by mutableStateOf(false)
     var reports by mutableStateOf<List<AfkReport>>(emptyList())
     var toast by mutableStateOf<String?>(null)
@@ -107,6 +116,7 @@ class GameVM(app: Application) : AndroidViewModel(app) {
     }.getOrNull()
 
     init {
+        Crash.install(app)
         Backups.migrate(app)
         loadContent()
         slot = settings.lastSlot.coerceIn(1, Backups.SLOTS)
@@ -115,6 +125,31 @@ class GameVM(app: Application) : AndroidViewModel(app) {
         applySettings()
         audio.start()
         catchUpBackup()
+        Notify.cancelAll(app)
+        if (Crash.last(app) != null) {
+            hasCrashLog = true
+            runCatching { Crash.copyToFolder(app) }
+            notice = "Frontier S closed unexpectedly last time. You can share the crash log from Settings › Help."
+        }
+        checkForUpdate()
+    }
+
+    fun appVersion(): String =
+        runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "0"
+
+    private fun checkForUpdate() {
+        if (!settings.checkUpdates) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val tag = Updates.latestTag() ?: return@launch
+            if (Updates.isNewer(tag, appVersion())) withContext(Dispatchers.Main) { updateTag = tag }
+        }
+    }
+
+    fun shareCrashLog() = Crash.share(ctx)
+
+    fun clearCrashLog() {
+        Crash.clear(ctx)
+        hasCrashLog = false
     }
 
     // =================================================================
@@ -161,6 +196,8 @@ class GameVM(app: Application) : AndroidViewModel(app) {
         settings.save()
         val g = Game()
         val healthy = Backups.loadHealthy(ctx, s)
+        // before an older save gets upgraded to a new format, keep an untouched copy of it
+        if (healthy != null) Backups.keepPreMigration(ctx, s, healthy.first)
         if (healthy != null) {
             Save.decode(healthy.first)?.let { g.acc = it }
             if (healthy.second != "save") notice = "Your save in slot $s was damaged, so it was recovered from your ${healthy.second}."
@@ -322,9 +359,10 @@ class GameVM(app: Application) : AndroidViewModel(app) {
     fun step(dt: Float) {
         if (paused || screen != Screen.GAME || game.acc.heroes.isEmpty()) return
         game.step(dt)
-        // 30 fps battery saver: only redraw every other 60Hz frame
+        // frame cap (battery saver) and the dimmed idle screen, which only redraws once a second
         frameAcc += dt
-        if (!settings.saver30 || frameAcc >= 1f / 31f) {
+        val cap = if (idleScreen) 1f else settings.fps.toFloat().coerceIn(15f, 60f)
+        if (cap >= 59f || frameAcc >= 1f / (cap + 1f)) {
             frameAcc = 0f
             frame++
         }
@@ -455,12 +493,27 @@ class GameVM(app: Application) : AndroidViewModel(app) {
         if (screen == Screen.GAME) {
             game.parkActive()
             saveNow()
+            if (settings.notify && Notify.canPost(ctx)) scheduleReminders()
         }
+    }
+
+    /** Opt-in reminders while the app is closed: bag full, idle gains capped, furnaces finished. */
+    private fun scheduleReminders() {
+        val list = ArrayList<Notify.Reminder>()
+        val h = game.hero
+        runCatching { game.predictBagFullSecs() }.getOrNull()?.let { secs ->
+            list.add(Notify.Reminder("bag", (secs * 1000).toLong(), "Bag full", "${h?.name ?: "Your starfarer"}'s bag is full, so new loot is being lost. Deposit it at the Landing Zone."))
+        }
+        list.add(Notify.Reminder("cap", (com.courieriot.frontier.game.AFK_CAP_SECONDS * 1000).toLong(), "Idle gains capped", "Your crew has been idle for 24 hours and stopped earning. Hop in to claim it."))
+        val furnace = game.furnacesDoneInMs()
+        if (furnace > 60_000) list.add(Notify.Reminder("furnace", furnace, "Furnaces finished", "Every bar in your Refinery queue is done."))
+        Notify.schedule(ctx, list)
     }
 
     fun onResume() {
         if (!paused) return
         paused = false
+        Notify.cancelAll(ctx)
         audio.start()
         catchUpBackup()
         if (screen != Screen.GAME) return

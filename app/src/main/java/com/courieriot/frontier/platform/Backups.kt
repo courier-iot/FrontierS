@@ -66,6 +66,20 @@ object Backups {
         return null
     }
 
+    /**
+     * If [text] is from an older save format, keeps an untouched copy (in the app, and in the backup
+     * folder if set) before the game upgrades it, so a bad migration can never cost progress.
+     */
+    fun keepPreMigration(ctx: Context, slot: Int, text: String) {
+        val v = runCatching { org.json.JSONObject(text).optInt("v", Save.VERSION) }.getOrDefault(Save.VERSION)
+        if (v >= Save.VERSION) return
+        val name = "slot$slot-before-v${Save.VERSION}.json"
+        val f = File(ctx.filesDir, name)
+        if (f.exists()) return
+        runCatching { f.writeText(text) }
+        runCatching { writeFolderFile(ctx, "frontier-$name", text) }
+    }
+
     fun slotExists(ctx: Context, slot: Int): Boolean = slotFile(ctx, slot).exists() || bakFile(ctx, slot).exists()
 
     // ---------------- export / import (single files via the system file picker) ----------------

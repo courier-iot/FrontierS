@@ -694,3 +694,18 @@ var SHOP: List<ShopEntry> = buildList {
 
 const val MAX_HEROES = 5
 const val AFK_CAP_SECONDS = 24 * 3600.0
+
+// =====================================================================
+//  Worlds
+// =====================================================================
+
+/**
+ * Worlds of the game. Only released ones can be visited; the rest show on the world map as locked
+ * "coming soon" entries. Each world's content will live in its own assets/content/worldN.json.
+ */
+data class WorldDef(val num: Int, val name: String, val released: Boolean, val contentFile: String)
+
+val WORLDS = listOf(
+    WorldDef(1, "Kepler-9", true, "content/world1.json"),
+    WorldDef(2, "???", false, "content/world2.json"),
+)

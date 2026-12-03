@@ -169,6 +169,14 @@ fun TitleScreen(vm: GameVM, l: Launchers, onSend: (Int) -> Unit, onReceive: () -
             T("STARFARERS", Pal.Dim, 14.sp, bold = true)
             T("FRONTIER S", Pal.Cyan, 36.sp, bold = true)
             T("An idle adventure on Kepler-9", Pal.Text, 13.sp)
+            val upd = vm.updateTag
+            if (upd != null) {
+                val ctx = LocalContext.current
+                Spacer(Modifier.height(10.dp))
+                PixelButton("★ $upd AVAILABLE · GET UPDATE", Pal.Green, modifier = Modifier.fillMaxWidth(), sub = "you have v${vm.appVersion()}") {
+                    com.courieriot.frontier.platform.Updates.openStore(ctx)
+                }
+            }
             Spacer(Modifier.height(18.dp))
             PixelButton("⚙ SETTINGS & BACKUPS", Pal.Text, modifier = Modifier.fillMaxWidth()) { vm.showSettings = true }
             Spacer(Modifier.height(8.dp))
@@ -269,7 +277,13 @@ fun SettingsScreen(vm: GameVM, l: Launchers, onSend: () -> Unit, onReceive: () -
                     ToggleRow("Vibration", st.haptics) { st.haptics = it; vm.applySettings() }
                     ToggleRow("Damage numbers", st.dmgNumbers) { st.dmgNumbers = it; vm.applySettings() }
                     ToggleRow("Screen shake", st.shake) { st.shake = it; vm.applySettings() }
-                    ToggleRow("Battery saver (30 fps)", st.saver30) { st.saver30 = it; vm.applySettings() }
+                    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        T("Frame rate (lower saves battery)", Pal.Text, 12.sp, modifier = Modifier.weight(1f))
+                        for (f in listOf(60, 30, 20)) {
+                            PixelButton("$f", if (st.fps == f) Pal.Cyan else Pal.Dim, small = true) { st.fps = f; vm.applySettings() }
+                            Spacer(Modifier.width(4.dp))
+                        }
+                    }
                     ToggleRow("Menus on the left (left-handed)", st.menuLeft) { st.menuLeft = it; vm.applySettings() }
                     ToggleRow("Use skills during AUTO", st.autoSkills) { st.autoSkills = it; vm.applySettings() }
                     ToggleRow("Auto-store materials in town", st.autoDeposit) { st.autoDeposit = it; vm.applySettings() }
@@ -291,6 +305,34 @@ fun SettingsScreen(vm: GameVM, l: Launchers, onSend: () -> Unit, onReceive: () -
                         },
                     )
                     if (st.devMode && vm.screen == Screen.GAME) DevTools(vm)
+                    Section("NOTIFICATIONS & UPDATES")
+                    val notifL = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+                        st.notify = ok
+                        vm.applySettings()
+                        if (!ok) vm.notice = "Notifications are blocked for Frontier S. You can allow them in Android settings."
+                    }
+                    ToggleRow("Reminders: bag full, idle capped, furnaces done", st.notify) { on ->
+                        if (on && android.os.Build.VERSION.SDK_INT >= 33 &&
+                            !com.courieriot.frontier.platform.Notify.canPost(ctx)
+                        ) {
+                            notifL.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            st.notify = on
+                            vm.applySettings()
+                        }
+                    }
+                    T("Off by default. Uses Android's own notifications; nothing goes online.", Pal.Dim, 10.sp)
+                    ToggleRow("Check for updates on launch", st.checkUpdates) { st.checkUpdates = it; vm.applySettings() }
+                    Section("HELP")
+                    if (vm.hasCrashLog) {
+                        T("A crash log from your last session is saved (also copied to your backup folder, if set).", Pal.Gold, 11.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
+                            PixelButton("SHARE CRASH LOG", Pal.Gold, small = true) { vm.shareCrashLog() }
+                            PixelButton("CLEAR", Pal.Dim, small = true) { vm.clearCrashLog() }
+                        }
+                    } else {
+                        T("No crashes recorded. If the game ever crashes, a log appears here to share.", Pal.Dim, 11.sp)
+                    }
                 }
                 Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
                     Section("BACKUPS")

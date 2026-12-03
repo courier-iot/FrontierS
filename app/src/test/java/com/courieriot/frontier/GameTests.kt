@@ -391,4 +391,43 @@ class GameTests {
             assertTrue("$id has a recipe", RECIPES.any { it.out == id })
         }
     }
+
+    // ---------------- v1.8.1 ----------------
+
+    @Test
+    fun rarityTiers() {
+        assertEquals(Rarity.LEGENDARY, rarityOf("kepler_heart"))
+        assertEquals(Rarity.EPIC, rarityOf("set_dune_helm"))
+        assertEquals(Rarity.EPIC, rarityOf("relic_brood"))
+        assertEquals(Rarity.COMMON, rarityOf("copper_ore"))
+        assertEquals(Rarity.COMMON, rarityOf("copper_vanguard"))
+        for (id in ITEMS.keys) rarityOf(id) // never throws
+    }
+
+    @Test
+    fun ratesMeasureWhereYouStand() {
+        val g = Game()
+        g.createHero("R", Cls.VANGUARD)
+        g.travel(1)
+        run(g, 120f)
+        assertTrue("kills/h measured", g.rates.killsH > 0)
+        assertTrue("xp/h measured", g.rates.xpH > 0)
+        g.travel(TOWN)
+        g.step(6f)
+        assertEquals("new map starts a fresh reading", 0.0, g.rates.killsH, 1e-9)
+    }
+
+    @Test
+    fun bagFullPredictionLeavesGameUntouched() {
+        val g = Game()
+        g.createHero("P", Cls.GUNSLINGER)
+        g.travel(1)
+        run(g, 60f)
+        g.parkActive()
+        val before = Save.encode(g.acc)
+        val gear = GearReg.map
+        g.predictBagFullSecs()
+        assertTrue("registry restored", GearReg.map === gear)
+        assertEquals("save unchanged", before, Save.encode(g.acc))
+    }
 }

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -56,6 +57,9 @@ import com.courieriot.frontier.game.questDone
 import com.courieriot.frontier.game.dailyProgress
 import com.courieriot.frontier.game.flareMinutes
 import com.courieriot.frontier.game.fmt
+import com.courieriot.frontier.game.invCap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.DisposableEffect
 import com.courieriot.frontier.game.item
 import com.courieriot.frontier.game.roman
 import com.courieriot.frontier.game.skillsFor
@@ -109,7 +113,8 @@ fun GameScreen(vm: GameVM) {
                 LootLog(vm)
                 MapBadge(vm)
             }
-            Hotbar(vm, Modifier.align(Alignment.BottomCenter).padding(bottom = 56.dp))
+            // skills sit on the floor strip under the hero's feet so they never cover the character
+            Hotbar(vm, Modifier.align(Alignment.BottomCenter).offset(y = 6.dp))
             MenuBar(vm, Modifier.align(if (left) Alignment.BottomStart else Alignment.BottomEnd))
             val open = vm.panel
             if (open != null) {
@@ -129,6 +134,7 @@ fun GameScreen(vm: GameVM) {
             }
         }
     }
+    if (vm.idleScreen) IdleScreen(vm)
     if (vm.worldMap) WorldMapScreen(vm)
     if (vm.reports.isNotEmpty()) AfkDialog(vm)
     if (vm.advancing) AdvanceDialog(vm)
@@ -240,7 +246,51 @@ private fun TopButtons(vm: GameVM, modifier: Modifier) {
         val gels = vm.game.hero?.let { (it.inv["med_gel"] ?: 0) + (it.inv["nano_gel"] ?: 0) } ?: 0
         PixelButton("GEL $gels", Pal.Pink, small = true, sub = if (acc.autoGel) "auto" else "manual") { vm.act { world.manualGel() } }
         PixelButton(if (acc.autoGel) "A-GEL ✓" else "A-GEL ✗", if (acc.autoGel) Pal.Pink else Pal.Dim, small = true) { vm.act { acc.autoGel = !acc.autoGel } }
+        PixelButton("☾", Pal.Violet, small = true) { vm.closePanel(); vm.idleScreen = true }
         PixelButton("⚙", Pal.Text, small = true) { vm.showSettings = true }
+    }
+}
+
+/**
+ * Dimmed idle screen for leaving the game running: near-black (cheap on OLED), the screen brightness is
+ * turned right down and the world only redraws once a second. The game keeps playing underneath.
+ */
+@Composable
+private fun IdleScreen(vm: GameVM) {
+    @Suppress("UNUSED_VARIABLE") val tick = vm.frame
+    val ctx = LocalContext.current
+    DisposableEffect(Unit) {
+        val win = (ctx as? android.app.Activity)?.window
+        val before = win?.attributes?.screenBrightness ?: -1f
+        win?.let { w -> w.attributes = w.attributes.also { it.screenBrightness = 0.02f } }
+        onDispose { win?.let { w -> w.attributes = w.attributes.also { it.screenBrightness = before } } }
+    }
+    val g = vm.game
+    val h = g.hero
+    val r = g.rates
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color(0xFF000000))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { vm.idleScreen = false },
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            T("IDLE MODE", Color(0xFF3A3F5A), 12.sp, bold = true)
+            if (h != null) {
+                T("${h.name} · Lv ${h.lvl} · ${g.world.map.name}", Color(0xFF6A7090), 14.sp, bold = true)
+                T("XP ${(h.xp / xpToLevel(h.lvl) * 100).toInt()}%", Color(0xFF5A4A8A), 12.sp)
+                if (r.span >= 20.0) {
+                    T(
+                        "${fmt(r.xpH)} XP/h · ⬡${fmt(r.creditsH)}/h · ${fmt(r.killsH)} kills/h",
+                        Color(0xFF4A5070), 11.sp,
+                    )
+                }
+                T("Bag ${h.inv.size}/${g.invCap(h)}", if (h.inv.size >= g.invCap(h)) Color(0xFF8A3A4A) else Color(0xFF4A5070), 11.sp)
+            }
+            Spacer(Modifier.height(10.dp))
+            T("Tap anywhere to wake", Color(0xFF2C3150), 10.sp)
+        }
     }
 }
 
@@ -261,7 +311,7 @@ private fun Hotbar(vm: GameVM, modifier: Modifier) {
                     if (gathering) continue
                     Box(
                         Modifier
-                            .size(46.dp)
+                            .size(38.dp)
                             .clip(CircleShape)
                             .background(Color(0x66070A18))
                             .border(1.dp, Pal.Line, CircleShape)
@@ -276,7 +326,7 @@ private fun Hotbar(vm: GameVM, modifier: Modifier) {
                 val frac = if (total > 0f) (left / total).coerceIn(0f, 1f) else 0f
                 Box(
                     Modifier
-                        .size(46.dp)
+                        .size(38.dp)
                         .clip(CircleShape)
                         .background(Color(0xCC070A18))
                         .border(2.dp, if (frac > 0f) c.copy(alpha = 0.4f) else c, CircleShape)
@@ -297,8 +347,8 @@ private fun Hotbar(vm: GameVM, modifier: Modifier) {
                         }
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        T(s.glyph, c, 13.sp, bold = true)
-                        T(if (frac > 0f) "${left.toInt() + 1}s" else "R${h.rank(s.id)}", Pal.Text, 8.sp)
+                        T(s.glyph, c, 11.sp, bold = true)
+                        T(if (frac > 0f) "${left.toInt() + 1}s" else "R${h.rank(s.id)}", Pal.Text, 7.sp)
                     }
                 }
             }

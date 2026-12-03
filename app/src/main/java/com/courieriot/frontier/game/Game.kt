@@ -83,7 +83,11 @@ class Game {
 
     private var refillT = 0f
 
+    /** Live XP / credits / kills / drops per hour where the hero stands. */
+    val rates = Rates()
+
     fun step(dt: Float) {
+        rates.tick(this, dt)
         refillT -= dt
         if (refillT <= 0f) {
             refillT = 5f
@@ -404,6 +408,42 @@ class Game {
         val r = simulateAfk(h, secs)
         if (r != null && !r.empty) pendingReports.add(r)
         dirty = true
+    }
+
+    /**
+     * Roughly how long the active hero can idle before their bag overflows, or null if it won't within
+     * the 24h idle cap. Runs the normal idle simulation on a throwaway copy of the save.
+     */
+    fun predictBagFullSecs(): Double? {
+        val h0 = hero ?: return null
+        val idx = acc.heroes.indexOf(h0)
+        val text = Save.encode(acc)
+        val realGear = GearReg.map
+        try {
+            for (hours in doubleArrayOf(0.5, 1.0, 2.0, 3.0, 4.0, 6.0, 8.0, 12.0, 16.0, 24.0)) {
+                val copy = Save.decode(text) ?: return null
+                val g = Game()
+                g.acc = copy
+                val h = copy.heroes.getOrNull(idx) ?: return null
+                val r = g.simulateAfk(h, hours * 3600.0) ?: return null
+                if (r.lost > 0) return (hours * 3600.0 - r.bagFullFor).coerceAtLeast(60.0)
+            }
+            return null
+        } finally {
+            GearReg.map = realGear
+        }
+    }
+
+    /** Milliseconds from [now] until every furnace has finished its queue (0 if idle). */
+    fun furnacesDoneInMs(now: Long = System.currentTimeMillis()): Long {
+        var latest = 0L
+        for (f in acc.furnaces) {
+            val r = REFINES.firstOrNull { it.bar == f.bar } ?: continue
+            if (f.queued <= 0) continue
+            val per = (refineSecs(r) * 1000).toLong()
+            latest = max(latest, f.started + per * f.queued - now)
+        }
+        return latest
     }
 
     private fun simulateAfk(h: Hero, secs: Double): AfkReport? {

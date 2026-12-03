@@ -104,10 +104,55 @@ object MonsterArt {
     )
     private val cache = HashMap<String, List<Sprite>>()
 
-    /** The 4 animation frames for a monster, or null to use the generic shape. */
-    fun get(id: String): List<Sprite>? {
-        cache[id]?.let { return it }
-        val f = frames[id] ?: return null
-        return f.map { Sprite(it) }.also { cache[id] = it }
+    /**
+     * Frames for a monster: indices 0-3 are the move cycle, 4 is the attack lunge.
+     * [rank] 1 (elite) adds a short gold crest along its back; 2 (mini-boss) adds a tall red-tipped crown
+     * and gold trim, so every elite and mini-boss looks like its own monster rather than a recolour.
+     */
+    fun get(id: String, rank: Int = 0, flying: Boolean = false): List<Sprite>? {
+        val key = "$id|$rank"
+        cache[key]?.let { return it }
+        val base = frames[id] ?: return null
+        val withAttack = base + listOf(lunge(base[0], base.getOrNull(2), flying))
+        val out = withAttack.map { Sprite(if (rank > 0) decorate(it, rank == 2) else it) }
+        cache[key] = out
+        return out
+    }
+
+    /** Attack pose: fliers use the wings-down frame; others lunge their body forward 2px over planted feet. */
+    private fun lunge(rows: List<String>, down: List<String>?, flying: Boolean): List<String> {
+        if (flying && down != null) return down
+        val w = rows.maxOf { it.length } + 2
+        val feet = (rows.size / 4).coerceAtLeast(2)
+        return rows.mapIndexed { i, r ->
+            val row = r.padEnd(w, '.')
+            if (i < rows.size - feet) ("..$row").substring(0, w) else row
+        }
+    }
+
+    private fun decorate(rows: List<String>, mini: Boolean): List<String> {
+        val w = rows.maxOf { it.length }
+        val extra = if (mini) 3 else 2
+        val g = (List(extra) { ".".repeat(w) } + rows.map { it.padEnd(w, '.') }).map { it.toCharArray() }
+        val h = g.size
+        // spikes along the top edge of the body (skip legs/antennae: only columns whose top pixel is body-coloured)
+        for (x in 0 until w) {
+            val top = (extra until h).firstOrNull { g[it][x] != '.' } ?: continue
+            if (g[top][x] !in "Mmda") continue
+            if (x % 3 != 1) continue
+            if (mini) {
+                if (top - 1 >= 0) g[top - 1][x] = 'y'
+                if (top - 2 >= 0) g[top - 2][x] = 'y'
+                if (top - 3 >= 0) g[top - 3][x] = 'r'
+            } else {
+                if (top - 1 >= 0) g[top - 1][x] = 'y'
+            }
+        }
+        if (mini) {
+            // gold trim on the lowest row of body shading
+            val trimRow = (h - 1 downTo extra).firstOrNull { y -> g[y].count { it == 'd' } > w / 3 }
+            if (trimRow != null) for (x in 0 until w) if (g[trimRow][x] == 'd' && x % 2 == 0) g[trimRow][x] = 'y'
+        }
+        return g.map { String(it) }
     }
 }
