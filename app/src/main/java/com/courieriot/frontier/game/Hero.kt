@@ -45,6 +45,8 @@ class Hero(var name: String, val cls: Cls) {
     /** Permanent extra ranks from tomes (shared by every loadout). */
     val tomeRanks = mutableMapOf<String, Int>()
     val effects = HashMap<String, Effect>()
+    /** Bag items this hero has used (each gives permanent extra inventory slots, once). */
+    val bags = HashSet<String>()
     val equip = mutableMapOf<Slot, String>()
     val skillLvl = mutableMapOf(Skill.MINING to 1, Skill.HARVEST to 1, Skill.SMITHING to 1)
     val skillXp = mutableMapOf(Skill.MINING to 0.0, Skill.HARVEST to 0.0, Skill.SMITHING to 0.0)

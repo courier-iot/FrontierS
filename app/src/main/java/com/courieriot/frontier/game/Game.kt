@@ -22,10 +22,31 @@ class AfkReport(
     var note: String? = null
     var shards = 0
     var lost = 0
+    /** Seconds of the time away spent with a full bag (loot lost). */
+    var bagFullFor = 0.0
     val empty: Boolean get() = xp < 1 && credits < 1 && items.isEmpty() && skillXp < 1
 }
 
 const val SIM_STEP = 1f / 60f
+
+/** "3h 20m", "12m", "40s". */
+fun fmtDuration(secs: Double): String {
+    val s = secs.toLong()
+    return when {
+        s >= 3600 -> "${s / 3600}h ${(s % 3600) / 60}m"
+        s >= 60 -> "${s / 60}m"
+        else -> "${s}s"
+    }
+}
+
+/** Highest monster level on a map, used as its recommended level (0 for maps without monsters). */
+fun stageLevel(map: Int): Int = MAPS.getOrNull(map)?.mobs?.maxOfOrNull { MONSTERS[it]?.lvl ?: 0 } ?: 0
+
+/** XP multiplier the hero gets on [map] from being out-leveled (1.0 = full XP). */
+fun stageXpMult(heroLvl: Int, map: Int): Double {
+    val lv = stageLevel(map)
+    return if (lv <= 0) 1.0 else outlevelMult(heroLvl, lv)
+}
 
 class Game {
     var acc = Account()
@@ -400,19 +421,22 @@ class Game {
                     return r
                 }
                 val per = totalKills / m.mobs.size
+                val xpPool = ArrayList<Pair<Int, Double>>()
                 for (id in m.mobs) {
                     val md = MONSTERS.getValue(id)
                     val k = roundRand(per)
                     r.kills += k
                     acc.monsterKills[id] = (acc.monsterKills[id] ?: 0) + k
-                    r.xp += k * md.xp * d.xpMult
-                    r.credits += k * md.credits.toDouble() * d.creditMult
+                    xpPool.add(md.lvl to k * md.xp * d.xpMult)
+                    r.credits += k * md.credits.toDouble() * CREDIT_SCALE * d.creditMult
                     acc.bump("kill:$id", k.toLong())
                     val sh = roundRand(k * SHARD_CHANCE * d.shardMult * d.drop)
                     if (sh > 0) {
                         addShards(id, sh)
                         r.shards += sh
                     }
+                    val stars = roundRand(k * STAR_CHANCE * d.drop)
+                    if (stars > 0) r.items["star_fragment"] = (r.items["star_fragment"] ?: 0) + stars
                     for (dr in md.drops) {
                         val n = roundRand(k * dr.chance * d.drop)
                         if (n > 0) {
@@ -422,6 +446,18 @@ class Game {
                     }
                 }
                 acc.mapKills[h.map] += r.kills
+                // award XP in slices so the out-level penalty follows the hero's level as they climb
+                val slices = 40
+                var lv = h.lvl
+                var xpSim = h.xp
+                for (sl in 0 until slices) {
+                    for ((mlv, base) in xpPool) {
+                        val add = base / slices * outlevelMult(lv, mlv)
+                        r.xp += add
+                        xpSim += add
+                        while (xpSim >= xpToLevel(lv)) { xpSim -= xpToLevel(lv); lv++ }
+                    }
+                }
             }
             Activity.GATHER -> {
                 val spot = m.nodes.getOrNull(h.nodeIdx) ?: return r
@@ -451,7 +487,13 @@ class Game {
         }
         if (lost > 0) {
             r.lost = lost
-            r.note = (r.note?.let { "$it " } ?: "") + "Inventory full: $lost items couldn't be carried."
+            // items arrive evenly over the time away, so the share that fit says roughly when the bag filled
+            val total = r.items.values.sum().coerceAtLeast(1)
+            val fullAfter = r.seconds * (total - lost).toDouble() / total
+            r.bagFullFor = (r.seconds - fullAfter).coerceAtLeast(0.0)
+            r.note = (r.note?.let { "$it " } ?: "") +
+                "Your bag filled up about ${fmtDuration(fullAfter)} in, so the last ${fmtDuration(r.bagFullFor)} of loot " +
+                "($lost items) was lost. Deposit in town, turn on auto-sell, or get a bigger bag."
         }
         return r
     }

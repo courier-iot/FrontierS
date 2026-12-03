@@ -915,7 +915,7 @@ class World(private val game: Game) {
             }
             SkillKind.AREA_SELF -> {
                 var any = false
-                for (m in mobs) if (m.alive && m.plat == plat && abs(m.x - px) <= s.radius + 10f * m.size) { hit(m); any = true }
+                for (m in mobs.toList()) if (m.alive && m.plat == plat && abs(m.x - px) <= s.radius + 10f * m.size) { hit(m); any = true }
                 if (!any && target == null) return false
                 fx.add(Fx(FxKind.CLEAVE, px, py + 18f, facing, s.color, s.radius, 0.45f))
             }
@@ -923,7 +923,7 @@ class World(private val game: Game) {
                 val t = target ?: return false
                 val cx = t.x
                 val cy = t.floor
-                for (m in mobs) if (m.alive && abs(m.x - cx) <= s.radius * (1f + 0f) && abs(m.floor - cy) < 60f) hit(m)
+                for (m in mobs.toList()) if (m.alive && abs(m.x - cx) <= s.radius * (1f + 0f) && abs(m.floor - cy) < 60f) hit(m)
                 if (s.kind == SkillKind.METEOR) {
                     fx.add(Fx(FxKind.METEOR, cx, cy, facing, s.color, s.radius, 0.5f))
                     shake = 0.35f; shakePower = 4f
@@ -934,7 +934,7 @@ class World(private val game: Game) {
             }
             SkillKind.LINE -> {
                 var any = false
-                for (m in mobs) {
+                for (m in mobs.toList()) {
                     if (!m.alive || abs(m.floor - py) > 40f) continue
                     val dx = (m.x - px) * facing
                     if (dx in -10f..s.radius) { hit(m); any = true }
@@ -1011,7 +1011,7 @@ class World(private val game: Game) {
             Cls.VANGUARD -> {
                 game.sound(Sfx.SLASH)
                 if (Random.nextDouble() < d.cleave) {
-                    for (o in mobs) {
+                    for (o in mobs.toList()) {
                         if (o.alive && o.plat == plat && abs(o.x - px) < h.cls.range + 26f * o.size) damageMob(h, d, o, dmg, crit)
                     }
                     fx.add(Fx(FxKind.CLEAVE, px, py + 18f, facing, h.cls.color, 44f, 0.35f))
@@ -1058,7 +1058,7 @@ class World(private val game: Game) {
             if (dist <= stepLen + 4f) {
                 it.remove()
                 if (p.aoe > 0f) {
-                    for (o in mobs) {
+                    for (o in mobs.toList()) {
                         if (o.alive && abs(o.x - m.x) <= p.aoe + 8f * o.size && abs(o.y - m.y) < 50f) damageMob(h, d, o, p.dmg, p.crit)
                     }
                     fx.add(Fx(FxKind.RIFT, m.x, ty, 1f, p.color, p.aoe, 0.5f))
@@ -1095,13 +1095,23 @@ class World(private val game: Game) {
         if (targetMob == m.uid) targetMob = -1
         val acc = game.acc
         if (m.rank == 2) m.respawn = 1e9f
-        val xp = m.def.xp * m.rewardMul * d.xpMult * (if (flareActive()) 2.0 else 1.0)
+        val xp = m.def.xp * m.rewardMul * d.xpMult * (if (flareActive()) 2.0 else 1.0) * outlevelMult(h.lvl, m.def.lvl)
         val ups = h.addXp(xp)
         game.sound(Sfx.DEATH)
         text(m.x, m.y + m.height + 18f, "+${fmt(xp)} XP", 0xFFB57BFF)
         if (ups > 0) levelUp(h)
         val bounty = if (m.uid == markedUid) 3.0 else 1.0
-        val cr = (m.def.credits * m.rewardMul * d.creditMult * bounty * (0.8 + Random.nextDouble() * 0.4)).toInt().coerceAtLeast(1)
+        // the rarest find on Kepler-9
+        val star = when {
+            m.def.boss -> 0.02
+            m.rank == 2 -> 0.005
+            else -> STAR_CHANCE
+        }
+        if (Random.nextDouble() < star * d.drop) {
+            dropItem(m, "star_fragment", 1, 0xFFFFF0A0)
+            text(m.x, m.y + m.height + 40f, "A STAR FRAGMENT!", 0xFFFFF0A0, true)
+        }
+        val cr = (m.def.credits * CREDIT_SCALE * m.rewardMul * d.creditMult * bounty * (0.8 + Random.nextDouble() * 0.4)).toInt().coerceAtLeast(1)
         val shardRoll = SHARD_CHANCE * d.shardMult * d.drop * when {
             m.def.boss -> 40.0
             m.rank == 1 -> 5.0
@@ -1137,6 +1147,7 @@ class World(private val game: Game) {
                     dropItem(m, pid, 1, st.color)
                 }
             }
+            bagForStage(mapIdx)?.let { if (Random.nextDouble() < 0.10 * d.drop) dropItem(m, it, 1, item(it)?.color ?: 0xFFFFFFFF) }
             acc.bump("kill:mini")
             text(m.x, m.y + m.height + 44f, "${m.title} defeated!", 0xFFFFD25A, true)
             game.toast("${m.title} defeated!")
@@ -1178,6 +1189,8 @@ class World(private val game: Game) {
             if (Random.nextDouble() < 0.15 * d.drop * loot) dropItem(m, "queen_helm", 1, 0xFFFF5BE1)
             if (Random.nextDouble() < 0.12 * d.drop * loot) dropItem(m, "queen_mantle", 1, 0xFFFF5BE1)
             if (Random.nextDouble() < 0.30 * loot) dropItem(m, "tome_grand", 1, 0xFFFF5BE1)
+            if (Random.nextDouble() < 0.15 * loot) dropItem(m, "bag_queen", 1, 0xFFFF5BE1)
+            if (Random.nextDouble() < 0.005 * d.drop * loot) dropItem(m, "kepler_heart", 1, 0xFFFF5BE1)
             for (o in mobs) if (o.alive) { o.alive = false; o.respawn = 9999f }
             text(m.x, 150f, "HIVE QUEEN DEFEATED", 0xFFFF5BE1, true)
             bursts.add(Burst(m.x, 40f, 200f, 0xFFFF5BE1, 1.2f))
@@ -1288,7 +1301,7 @@ class World(private val game: Game) {
         } else {
             // gear drops become rolled instances the moment you pick them up
             val isGear = item(g.id)?.slot != null && '#' !in g.id
-            val fits = h != null && (h.inv.size < game.invCap() || (!isGear && h.inv.containsKey(g.id)))
+            val fits = h != null && (h.inv.size < game.invCap(h) || (!isGear && h.inv.containsKey(g.id)))
             if (!fits && !force) {
                 if (fullToastCd <= 0f) {
                     fullToastCd = 4f

@@ -127,6 +127,7 @@ object Save {
                     )
                 }
             })
+            j.put("bags", JSONArray().also { b -> h.bags.forEach { b.put(it) } })
             j.put("tomes", JSONObject().also { t -> h.tomeRanks.forEach { (k, v) -> t.put(k, v) } })
             j.put("effects", JSONObject().also { t -> h.effects.forEach { (k, e) -> t.put(k, JSONArray().put(e.amt).put(e.until)) } })
             j.put("equip", JSONObject().also { e -> h.equip.forEach { (k, v) -> e.put(k.name, v) } })
@@ -241,6 +242,7 @@ object Save {
                 }
             }
             h.lo = j.optInt("lo", 0).coerceIn(0, h.loadouts.size - 1)
+            j.optJSONArray("bags")?.let { b -> for (k in 0 until b.length()) b.optString(k).takeIf { it in BAG_SLOTS }?.let { h.bags.add(it) } }
             j.optJSONObject("tomes")?.let { t -> t.keys().forEach { k -> if (ACTIVE_BY_ID.containsKey(k)) h.tomeRanks[k] = t.optInt(k, 0) } }
             j.optJSONObject("effects")?.let { t ->
                 t.keys().forEach { k -> t.optJSONArray(k)?.let { a -> h.effects[k] = Effect(a.optDouble(0, 0.0), a.optLong(1, 0L)) } }

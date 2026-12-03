@@ -104,7 +104,7 @@ class GameTests {
         g.travel(1)
         run(g, 300f)
         assertTrue("should kill monsters", g.acc.mapKills[1] > 50)
-        assertTrue("should level up", g.hero!!.lvl >= 5)
+        assertTrue("should level up", g.hero!!.lvl >= 3)
     }
 
     @Test
@@ -325,7 +325,7 @@ class GameTests {
         QUESTS.forEach { q -> q.items.forEach { sources.add(it.first) } }
         // drops handled in code: mini-boss trophies & tomes, queen loot, gems from veins
         sources.addAll(listOf("amber", "opal", "void_pearl", "tome_vanguard", "tome_gunslinger", "tome_voidmage", "tome_grand",
-            "respec_token", "queen_crown", "queen_helm", "queen_mantle", "queen_jelly"))
+            "respec_token", "queen_crown", "queen_helm", "queen_mantle", "queen_jelly", "star_fragment", "kepler_heart"))
         MINI_BOSSES.forEach { trophyFor(it.map)?.let { t -> sources.add(t) } }
         Cls.values().forEach { sources.add(weaponId("queen", it)) }
         val missing = ITEMS.keys.filter { it !in sources }
@@ -350,5 +350,45 @@ class GameTests {
         assertEquals(7, h.talentPts)
         assertEquals(10, a.heroes[0].loadouts[1].passives["g_dmg"])
         assertEquals(Save.encode(a), Save.encode(Save.decode(Save.encode(a))!!))
+    }
+
+    // ---------------- v1.7: balance & bags ----------------
+
+    @Test
+    fun outLevelingCutsXpOnly() {
+        assertEquals(1.0, outlevelMult(3, 1), 1e-9)
+        assertEquals(0.91, outlevelMult(4, 1), 1e-9)
+        assertEquals(0.91 * 0.91, outlevelMult(5, 1), 1e-9)
+        assertTrue(stageXpMult(30, 1) < 0.1)
+        assertEquals(1.0, stageXpMult(1, 1), 1e-9)
+    }
+
+    @Test
+    fun bagsAddSlotsOncePerHero() {
+        val g = Game()
+        g.createHero("B", Cls.VANGUARD)
+        val h = g.hero!!
+        val base = g.invCap(h)
+        g.give("bag_scout", 2)
+        g.useItem("bag_scout")
+        assertEquals(base + 2, g.invCap(h))
+        g.useItem("bag_scout")
+        assertEquals("only once per hero", base + 2, g.invCap(h))
+        assertEquals(1, g.invCount("bag_scout"))
+        val back = Save.decode(Save.encode(g.acc))!!
+        assertTrue("bag survives save", "bag_scout" in back.heroes[0].bags)
+    }
+
+    @Test
+    fun xpCharmsStayInRange() {
+        for (id in listOf("study_lens", "field_journal", "scholar_band")) {
+            val x = ITEMS.getValue(id).bonus["xp"]!!
+            assertTrue("$id is a small XP boost", x in 0.01..0.03)
+        }
+        for (id in listOf("starlit_charm", "ancient_codex", "kepler_heart")) {
+            val b = ITEMS.getValue(id).bonus
+            assertTrue("$id rare boost 9-18%", b["xp"]!! in 0.09..0.18 && b["drop"]!! in 0.09..0.18)
+            assertTrue("$id has a recipe", RECIPES.any { it.out == id })
+        }
     }
 }

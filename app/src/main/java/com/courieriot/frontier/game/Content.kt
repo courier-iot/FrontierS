@@ -257,7 +257,7 @@ data class UpgradeDef(val id: String, val name: String, val desc: String, val ma
 var UPGRADES: List<UpgradeDef> = listOf(
     UpgradeDef("spawn", "Spawn Beacon", "+1 monster on every combat stage", 4, 500.0, 3.0),
     UpgradeDef("respawn", "Respawn Accelerator", "Monsters respawn 12% faster", 5, 400.0, 2.5),
-    UpgradeDef("bags", "Cargo Bag", "+4 inventory slots for every starfarer", 5, 300.0, 2.5),
+    UpgradeDef("bags", "Cargo Bag", "+4 inventory slots for every starfarer", 10, 300.0, 2.0),
     UpgradeDef("furnace", "Extra Furnace", "+1 refinery furnace", 2, 2000.0, 4.0),
     UpgradeDef("magnet", "Loot Magnet", "Ground loot auto-collects 1s sooner", 3, 800.0, 3.0),
     UpgradeDef("bunks", "Bunk Beds", "+2% AFK gain rate for every starfarer", 5, 1500.0, 2.6),
@@ -290,10 +290,10 @@ var QUESTS: List<Quest> = listOf(
     Quest("Welcome to Kepler-9", "Head through the right portal and scout the Crater Fields.", QType.VISIT, "1", 1, 100),
     Quest("Pest Control", "Rock Mites are chewing the landing struts. Defeat 15.", QType.KILL, "rock_mite", 15, 150, listOf("med_gel" to 5)),
     Quest("Gooey Business", "Bring me 10 Slug Gel for the medics.", QType.HAVE, "slug_gel", 10, 200),
-    Quest("Talent Training", "Spend a Talent Point on the Abilities page: reach 2 total talent ranks.", QType.RANK, "", 2, 250, listOf("respec_token" to 1)),
+    Quest("Skill Training", "Spend a Skill Point on the Abilities page: reach 2 total skill ranks.", QType.RANK, "", 2, 250, listOf("respec_token" to 1)),
     Quest("Into the Mines", "Take the town's left portal down into the Shallow Mines.", QType.VISIT, "$SHALLOW_MINES", 1, 200),
     Quest("Ore Haul", "Mine 20 Copper Ore.", QType.GATHER, "copper_ore", 20, 300),
-    Quest("Burst of Effort", "Use resource talents (Ore Burst, Bloom Surge…) 5 times while gathering.", QType.CAST, "res", 5, 350, listOf("gather_tonic" to 2)),
+    Quest("Burst of Effort", "Use resource skills (Ore Burst, Bloom Surge…) 5 times while gathering.", QType.CAST, "res", 5, 350, listOf("gather_tonic" to 2)),
     Quest("Fire up the Furnace", "Smelt 5 Copper Bars at the Forge's Refinery.", QType.SMELT, "copper_bar", 5, 350),
     Quest("Home Cooking", "Cook a Moss Stew at the Forge (Supplies).", QType.FORGE, "moss_stew", 1, 300, listOf("moss_stew" to 3)),
     Quest("Getting Stronger", "Reach level 10.", QType.LEVEL, "", 10, 500, teleports = 5),
@@ -305,7 +305,7 @@ var QUESTS: List<Quest> = listOf(
     Quest("Grotto Glow", "Find the Glowcap Grotto.", QType.VISIT, "4", 1, 1000, listOf("nano_gel" to 3)),
     Quest("Mini Menace", "Defeat any mini-boss.", QType.KILL, "mini", 1, 1500, listOf("tome_grand" to 1)),
     Quest("Veteran", "Reach level 20.", QType.LEVEL, "", 20, 2000, teleports = 10),
-    Quest("Studied", "Reach 10 total talent ranks.", QType.RANK, "", 10, 2500, listOf("respec_token" to 1), talentPts = 1),
+    Quest("Studied", "Reach 10 total skill ranks.", QType.RANK, "", 10, 2500, listOf("respec_token" to 1), talentPts = 1),
     Quest("Jungle Fever", "Defeat 100 Fang Lizards.", QType.KILL, "fang_lizard", 100, 3000),
     Quest("Full Regalia", "Wear all 3 pieces of one gear set.", QType.SET, "", 3, 4000, listOf("luck_tonic" to 2), talentPts = 1),
     Quest("Advancement", "Reach level 30 and choose a subclass.", QType.ADVANCE, "", 1, 5000, teleports = 10),
@@ -394,7 +394,7 @@ val ROLL_POOLS: Map<Slot, Map<String, Double>> = mapOf(
     Slot.SICKLE to mapOf("harv" to 0.08, "afk" to 0.02, "xp" to 0.03),
 )
 
-/** Slots that can roll the rare "+1 all talent ranks" line. */
+/** Slots that can roll the rare "+1 all skill ranks" line. */
 val RANK_ROLL_SLOTS = setOf(Slot.WEAPON, Slot.TRINKET, Slot.RELIC)
 const val RANK_ROLL_CHANCE = 0.03
 

@@ -24,13 +24,15 @@ fun Game.buzz(ms: Int) {
 //  Inventory & storage chest
 // =====================================================================
 
-fun Game.invCap(): Int = BASE_INV_SLOTS + 4 * acc.up("bags")
+/** Inventory slots for [h]: base + Cargo Bag upgrades (account) + bags that hero has used. */
+fun Game.invCap(h: Hero? = hero): Int =
+    BASE_INV_SLOTS + 4 * acc.up("bags") + (h?.bags?.sumOf { BAG_SLOTS[it] ?: 0 } ?: 0)
 
 /** Puts items in [h]'s inventory. Returns how many didn't fit. */
 fun Game.stash(h: Hero, id: String, n: Int): Int {
     if (n <= 0) return 0
     acc.seenItems.add(baseId(id))
-    if (h.inv.containsKey(id) || h.inv.size < invCap()) {
+    if (h.inv.containsKey(id) || h.inv.size < invCap(h)) {
         h.inv[id] = (h.inv[id] ?: 0) + n
         return 0
     }
@@ -175,7 +177,7 @@ fun Game.advance(s: Sub) {
     h.skillPtsEarned += 3
     h.talentPtsEarned += 1
     world.invalidateStats()
-    toast("You are now a ${s.title}! +3 Skill Points, +1 Talent Point")
+    toast("You are now a ${s.title}! +3 Talent Points, +1 Skill Point")
     sound(Sfx.LEVEL)
     dirty = true
 }
@@ -228,7 +230,7 @@ fun Game.claimQuest() {
     if (q.talentPts > 0) hero?.let { it.talentPtsEarned += q.talentPts }
     acc.questIdx++
     startQuest()
-    toast("Quest complete: ${q.title}! +${q.credits} credits" + if (q.talentPts > 0) ", +${q.talentPts} Talent Point" else "")
+    toast("Quest complete: ${q.title}! +${q.credits} credits" + if (q.talentPts > 0) ", +${q.talentPts} Skill Point" else "")
     sound(Sfx.QUEST)
     dirty = true
 }
@@ -549,7 +551,9 @@ fun Game.devCredits(n: Double) {
 fun Game.devGiveAll(n: Int) {
     for (d in ITEMS.values) {
         if (d.slot != null) acc.add(mintGear(d.id), 1) else acc.add(d.id, n)
+        acc.seenItems.add(d.id)
     }
+    toast("Added ${ITEMS.size} items (x$n) to the storage chest in the Landing Zone")
     dirty = true
 }
 

@@ -110,6 +110,23 @@ private val CLASS_WEAPONS = listOf(
     ClassWeapon("hive_scepter", "Hive Scepter", Cls.VOIDMAGE, 27, mapOf("echo" to 0.18, "aoe" to 0.15), listOf("hive_chitin" to 20, "void_bar" to 5, "trophy_overseer" to 1)),
 )
 
+/** Bags: each starfarer can use each one once for permanent extra inventory slots. */
+private data class BagDef(val id: String, val name: String, val slots: Int, val stage: Int, val value: Int, val color: Long, val cost: List<Pair<String, Int>>)
+
+private val BAGS = listOf(
+    BagDef("bag_scout", "Scout Pouch", 2, 1, 150, 0xFFB08060, listOf("mite_shell" to 25, "slug_gel" to 15)),
+    BagDef("bag_dune", "Dune Satchel", 3, 2, 400, 0xFFD8A060, listOf("dune_shell" to 25, "sand_wing" to 20, "copper_bar" to 3)),
+    BagDef("bag_crystal", "Crystal Pack", 3, 3, 900, 0xFF7DF9FF, listOf("crystal_leg" to 25, "bat_wing" to 20, "iron_bar" to 3)),
+    BagDef("bag_spore", "Spore Duffel", 4, 5, 2000, 0xFFD0FF5A, listOf("spore_sack" to 30, "lizard_fang" to 20, "prism_bar" to 3)),
+    BagDef("bag_thorn", "Thorn Haversack", 4, 6, 3500, 0xFFFF7A5A, listOf("vine_silk" to 25, "thorn_wing" to 25, "prism_bar" to 4)),
+    BagDef("bag_hive", "Hive Hoard Bag", 5, 7, 6000, 0xFFC6FF3D, listOf("hive_chitin" to 30, "royal_plate" to 15, "void_bar" to 4)),
+    BagDef("bag_queen", "Queen's Coffer", 6, 9, 12000, 0xFFFF5BE1, listOf("queen_jelly" to 2, "royal_plate" to 30, "void_bar" to 6)),
+)
+val BAG_SLOTS: Map<String, Int> by lazy { BAGS.associate { it.id to it.slots } }
+
+/** The bag a stage's mini-boss can drop. */
+fun bagForStage(map: Int): String? = BAGS.firstOrNull { it.stage == map }?.id
+
 val TOME_FOR_CLASS = mapOf(Cls.VANGUARD to "tome_vanguard", Cls.GUNSLINGER to "tome_gunslinger", Cls.VOIDMAGE to "tome_voidmage")
 
 internal fun addExpansionItems(l: MutableList<ItemDef>) {
@@ -168,8 +185,16 @@ internal fun addExpansionItems(l: MutableList<ItemDef>) {
     l.add(ItemDef("shard_prism", "Shard Prism", ItemType.GEAR, 900, 0xFF7DF9FF, slot = Slot.TRINKET, lvl = 12, bonus = mapOf("shard" to 0.15, "drop" to 0.05)))
     l.add(ItemDef("bounty_ledger", "Bounty Ledger", ItemType.GEAR, 1400, 0xFFFFD25A, slot = Slot.TRINKET, lvl = 16, bonus = mapOf("credits" to 0.20, "drop" to 0.05)))
     l.add(ItemDef("tempo_gear", "Tempo Gear", ItemType.GEAR, 2600, 0xFFC0CCD8, slot = Slot.TRINKET, lvl = 24, bonus = mapOf("cdr" to 0.05, "atkspd" to 0.05)))
-    l.add(ItemDef("void_drill", "Void Drill", ItemType.GEAR, 4000, 0xFFB57BFF, slot = Slot.PICK, lvl = 30, power = 34, bonus = mapOf("t#mining" to 0.20), desc = "Mining tool. Boosts mining talents."))
-    l.add(ItemDef("star_scythe", "Starbloom Scythe", ItemType.GEAR, 4000, 0xFFFFE27A, slot = Slot.SICKLE, lvl = 30, power = 34, bonus = mapOf("t#harvest" to 0.20), desc = "Harvesting tool. Boosts harvest talents."))
+    // XP & loot charms: three simple ones, three rare ones
+    l.add(ItemDef("study_lens", "Study Lens", ItemType.GEAR, 120, 0xFFB57BFF, slot = Slot.TRINKET, lvl = 2, bonus = mapOf("xp" to 0.01), desc = "A cheap scope for watching how monsters move."))
+    l.add(ItemDef("field_journal", "Field Journal", ItemType.GEAR, 500, 0xFFC79BFF, slot = Slot.RELIC, lvl = 8, bonus = mapOf("xp" to 0.02), desc = "Notes from every stage you've cleared."))
+    l.add(ItemDef("scholar_band", "Scholar's Band", ItemType.GEAR, 1200, 0xFFD8B0FF, slot = Slot.TRINKET, lvl = 15, bonus = mapOf("xp" to 0.03), desc = "A crystal band that hums when you learn something."))
+    mat("star_fragment", "Star Fragment", 5000, 0xFFFFF0A0, "Extremely rare. Any monster might drop one (about 1 in 50,000; mini-bosses far more often).")
+    l.add(ItemDef("starlit_charm", "Starlit Charm", ItemType.GEAR, 20000, 0xFFFFF0A0, slot = Slot.TRINKET, lvl = 10, bonus = mapOf("xp" to 0.09, "drop" to 0.09), desc = "Rare. Forged around a Star Fragment."))
+    l.add(ItemDef("ancient_codex", "Ancient Codex", ItemType.GEAR, 60000, 0xFFFFC23D, slot = Slot.RELIC, lvl = 20, bonus = mapOf("xp" to 0.12, "drop" to 0.12), desc = "Rare. Bound from the trophy of every mini-boss on Kepler-9."))
+    l.add(ItemDef("kepler_heart", "Heart of Kepler", ItemType.GEAR, 200000, 0xFFFF5BE1, slot = Slot.TRINKET, lvl = 36, bonus = mapOf("xp" to 0.18, "drop" to 0.18), desc = "Legendary. The Hive Queen very rarely drops one; forging it is a huge undertaking."))
+    l.add(ItemDef("void_drill", "Void Drill", ItemType.GEAR, 4000, 0xFFB57BFF, slot = Slot.PICK, lvl = 30, power = 34, bonus = mapOf("t#mining" to 0.20), desc = "Mining tool. Boosts mining skills."))
+    l.add(ItemDef("star_scythe", "Starbloom Scythe", ItemType.GEAR, 4000, 0xFFFFE27A, slot = Slot.SICKLE, lvl = 30, power = 34, bonus = mapOf("t#harvest" to 0.20), desc = "Harvesting tool. Boosts harvest skills."))
 
     // supplies: cooked food (heal + 10 min effect)
     fun food(id: String, name: String, value: Int, color: Long, heal: Double, effect: Map<String, Double>) =
@@ -198,12 +223,16 @@ internal fun addExpansionItems(l: MutableList<ItemDef>) {
     util("tele_pass", "Teleport Pass", 500, 0xFF3DA0FF, "telepass", "Tap USE: +5 teleports.")
     util("elite_lure", "Elite Lure", 200, 0xFFFFD25A, "lure", "Tap USE on a combat stage: elites appear far more often for 2 min.")
     util("boss_horn", "War Horn", 600, 0xFFFF9A3D, "horn", "Tap USE on a combat stage: summons its mini-boss right away.")
-    util("respec_token", "Respec Token", 800, 0xFFFF8AE6, "respec", "Resets your Skills or Talents for free (RESET on the Abilities page).")
+    util("respec_token", "Respec Token", 800, 0xFFFF8AE6, "respec", "Resets your Talents or Skills for free (RESET on the Abilities page).")
+
+    // bags
+    for (b in BAGS) l.add(ItemDef(b.id, b.name, ItemType.CONSUMABLE, b.value, b.color, use = "bag",
+        desc = "Tap USE: +${b.slots} inventory slots for this starfarer, permanently. Each starfarer can use one ${b.name}."))
 
     // talent tomes
     fun tome(id: String, name: String, color: Long, use: String, who: String) =
         l.add(ItemDef(id, name, ItemType.CONSUMABLE, 1000, color, use = use,
-            desc = "+1 rank to one $who talent, on top of your points (up to +$TOME_MAX each). Use it from the Abilities page."))
+            desc = "+1 rank to one $who skill, on top of your points (up to +$TOME_MAX each). Use it from the Abilities page."))
     tome("tome_vanguard", "Tome of Blades", 0xFFFF9A3D, "tome:VANGUARD", "Vanguard")
     tome("tome_gunslinger", "Tome of Rounds", 0xFF3DE0FF, "tome:GUNSLINGER", "Gunslinger")
     tome("tome_voidmage", "Tome of the Void", 0xFFB57BFF, "tome:VOIDMAGE", "Void Mage")
@@ -228,6 +257,7 @@ internal fun expansionRecipes(): List<Recipe> {
     r.add(Recipe("elite_lure", 1, listOf("thorn_wing" to 5, "slug_gel" to 10), 300))
     r.add(Recipe("boss_horn", 1, listOf("mandible" to 6, "royal_plate" to 4, "iron_bar" to 2), 800))
     r.add(Recipe("tome_trades", 1, listOf("amber" to 3, "opal" to 2, "starbloom" to 10), 3000))
+    for (b in BAGS) r.add(Recipe(b.id, 1, b.cost, b.value / 2))
     // gear sets: hood & coat from stage materials, emblem needs the mini-boss trophy
     for (s in SETS) {
         if (s.key == "queen") {
@@ -250,6 +280,12 @@ internal fun expansionRecipes(): List<Recipe> {
     r.add(Recipe("shard_prism", 1, listOf("crystal_leg" to 20, "opal" to 1, "bat_wing" to 10), 900))
     r.add(Recipe("bounty_ledger", 1, listOf("gem_scale" to 15, "vine_silk" to 8, "amber" to 2), 1400))
     r.add(Recipe("tempo_gear", 1, listOf("hive_chitin" to 20, "iron_bar" to 8, "opal" to 1), 2600))
+    r.add(Recipe("study_lens", 1, listOf("mite_shell" to 15, "slug_gel" to 10), 300))
+    r.add(Recipe("field_journal", 1, listOf("dune_shell" to 20, "sand_wing" to 15, "amber" to 1), 1200))
+    r.add(Recipe("scholar_band", 1, listOf("crystal_leg" to 20, "gem_scale" to 10, "iron_bar" to 4), 3000))
+    r.add(Recipe("starlit_charm", 1, listOf("star_fragment" to 1, "opal" to 3, "amber" to 5), 100_000))
+    r.add(Recipe("ancient_codex", 1, TROPHIES.map { it.id to 1 } + listOf("opal" to 5, "void_pearl" to 3), 400_000))
+    r.add(Recipe("kepler_heart", 1, listOf("star_fragment" to 3, "queen_jelly" to 10, "void_pearl" to 10, "trophy_champion" to 3), 1_500_000))
     r.add(Recipe("void_drill", 1, listOf("void_bar" to 6, "prism_bar" to 4, "void_pearl" to 1), 4000))
     r.add(Recipe("star_scythe", 1, listOf("starbloom" to 20, "prism_bar" to 4, "opal" to 1), 4000))
     return r

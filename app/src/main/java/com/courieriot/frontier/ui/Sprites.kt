@@ -474,6 +474,10 @@ object Sprites {
         "............", "...wwwwww...", "..wCwCCwCc..", ".wCCCCCCCCc.", "..cCCCCCCc..", "...cCCCCc...",
         "....cCCc....", ".....cc.....", "............",
     )
+    val iBag = icon(
+        "....kkkk....", "...k....k...", "..kwwwwwwk..", ".kCCwCCCCCk.", ".kCCCCCCCck.", ".kCCkkkkCck.",
+        ".kCCCwwCCck.", ".kcCCCCCcck.", "..kkkkkkkk..", "............",
+    )
     val iUnknown = icon(
         "...kkkkk....", "..kk...kk...", "..kk...kk...", "......kk....", ".....kk.....", ".....kk.....",
         "............", ".....kk.....", "............",
@@ -494,6 +498,7 @@ object Sprites {
         null -> when (d.type) {
             ItemType.CONSUMABLE -> when {
                 d.use?.startsWith("tome:") == true -> iTome
+                d.use == "bag" -> iBag
                 d.use != null -> iSigil
                 d.effect.isNotEmpty() && d.heal > 0 -> iFood
                 d.effect.isNotEmpty() -> iFlask
@@ -501,7 +506,7 @@ object Sprites {
             }
             ItemType.KEY -> iSigil
             else -> when {
-                d.id == "amber" || d.id == "opal" || d.id == "void_pearl" -> iGem
+                d.id == "amber" || d.id == "opal" || d.id == "void_pearl" || d.id == "star_fragment" -> iGem
                 d.id.startsWith("trophy_") -> iRelic
                 d.id.endsWith("_ore") || d.id == "prism_shard" -> iOre
                 d.id == "moss_puff" || d.id == "spore_stalk" || d.id == "starbloom" -> iPlant

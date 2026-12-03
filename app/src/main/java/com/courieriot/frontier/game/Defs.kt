@@ -55,8 +55,22 @@ const val AFFINITY_POWER = 1.25
 enum class Activity(val label: String) { IDLE("Idle"), FIGHT("Fighting"), GATHER("Gathering") }
 
 /** Each class level costs 14% more XP than the one before (Idleon-style). */
-const val XP_GROWTH = 1.14
-fun xpToLevel(lv: Int): Double = 50.0 * XP_GROWTH.pow(lv - 1)
+const val XP_GROWTH = 1.22
+fun xpToLevel(lv: Int): Double = 150.0 * XP_GROWTH.pow(lv - 1)
+
+/** Enemies give full XP until you're this many levels above them… */
+const val OUTLEVEL_GRACE = 2
+/** …then 9% less for every further level (multiplied, so it never reaches zero). Credits are not affected. */
+const val OUTLEVEL_PER = 0.91
+/** Global scale on enemy credit drops. */
+const val CREDIT_SCALE = 0.5
+/** Chance for any normal monster to drop a Star Fragment (about 1 in 50,000). */
+const val STAR_CHANCE = 0.00002
+
+fun outlevelMult(heroLvl: Int, monLvl: Int): Double {
+    val d = heroLvl - monLvl - OUTLEVEL_GRACE
+    return if (d <= 0) 1.0 else OUTLEVEL_PER.pow(d)
+}
 fun skillXpToLevel(lv: Int): Double = 12.0 * lv.toDouble().pow(1.7) + 8.0
 
 // =====================================================================
@@ -96,7 +110,7 @@ val PASSIVES = listOf(
     PassiveDef("v_def", "Bulwark", "def", 1.5, 25, Cls.VANGUARD, "Defense", pct = false, link = "buff", linkPer = 0.02),
     PassiveDef("v_cleave", "Cleave", "cleave", 0.03, 25, Cls.VANGUARD, "Chance to hit every foe in reach", link = "area", linkPer = 0.02),
     PassiveDef("v_regen", "Second Wind", "regen", 0.0015, 20, Cls.VANGUARD, "HP regen per second"),
-    PassiveDef("v_mine", "Rock Breaker", "mine", 0.06, 25, Cls.VANGUARD, "Mining power (class skill)", link = "mining", linkPer = 0.04),
+    PassiveDef("v_mine", "Rock Breaker", "mine", 0.06, 25, Cls.VANGUARD, "Mining power (class specialty)", link = "mining", linkPer = 0.04),
     // gunslinger
     PassiveDef("g_dmg", "Steady Aim", "dmg", 0.04, 30, Cls.GUNSLINGER, "Damage", link = "strike", linkPer = 0.02),
     PassiveDef("g_spd", "Quickdraw", "atkspd", 0.025, 25, Cls.GUNSLINGER, "Attack speed", link = "barrage", linkPer = 0.02),
@@ -104,7 +118,7 @@ val PASSIVES = listOf(
     PassiveDef("g_critd", "Overcharge", "critd", 0.05, 25, Cls.GUNSLINGER, "Crit damage", link = "line", linkPer = 0.02),
     PassiveDef("g_move", "Fleet Foot", "move", 0.03, 15, Cls.GUNSLINGER, "Move speed"),
     PassiveDef("g_scav", "Scavenger", "drop", 0.025, 20, Cls.GUNSLINGER, "Drop rate"),
-    PassiveDef("g_smith", "Tinkerer", "smith", 0.02, 25, Cls.GUNSLINGER, "Chance to forge a bonus copy (class skill)", link = "smith", linkPer = 0.04),
+    PassiveDef("g_smith", "Tinkerer", "smith", 0.02, 25, Cls.GUNSLINGER, "Chance to forge a bonus copy (class specialty)", link = "smith", linkPer = 0.04),
     // void mage
     PassiveDef("m_dmg", "Void Bolt", "dmg", 0.05, 30, Cls.VOIDMAGE, "Damage", link = "strike", linkPer = 0.02),
     PassiveDef("m_aoe", "Rift Echo", "aoe", 0.04, 20, Cls.VOIDMAGE, "Blast radius", link = "area", linkPer = 0.03),
@@ -112,7 +126,7 @@ val PASSIVES = listOf(
     PassiveDef("m_xp", "Xeno Lore", "xp", 0.03, 20, Cls.VOIDMAGE, "Class XP"),
     PassiveDef("m_afk", "Astral Drift", "afk", 0.015, 20, Cls.VOIDMAGE, "AFK gain rate", link = "gather", linkPer = 0.02),
     PassiveDef("m_ward", "Astral Ward", "hp", 0.04, 25, Cls.VOIDMAGE, "Max HP"),
-    PassiveDef("m_harv", "Bloomcaller", "harv", 0.06, 25, Cls.VOIDMAGE, "Harvesting power (class skill)", link = "harvest", linkPer = 0.04),
+    PassiveDef("m_harv", "Bloomcaller", "harv", 0.06, 25, Cls.VOIDMAGE, "Harvesting power (class specialty)", link = "harvest", linkPer = 0.04),
 )
 val ALL_PASSIVES: List<PassiveDef> by lazy { PASSIVES + SUB_PASSIVES }
 val PASSIVE_BY_ID: Map<String, PassiveDef> by lazy { ALL_PASSIVES.associateBy { it.id } }
@@ -183,17 +197,17 @@ val BONUS_NAMES = mapOf(
     "aoe" to "Blast radius", "smith" to "Bonus forge chance",
     "skill" to "Skill damage", "cdr" to "Skill cooldown reduction", "credits" to "Credits from monsters",
     "shard" to "Shard drop chance", "cleave" to "Cleave chance", "regen" to "HP regen/s", "def" to "Defense",
-    "chain" to "Chain shot chance", "echo" to "Echo blast chance", "rank" to "All talent ranks",
-    "t#all" to "All talent power", "t#strike" to "Strike talent power", "t#multi" to "Combo talent power",
-    "t#area" to "Area talent power", "t#line" to "Line talent power", "t#barrage" to "Barrage talent power",
-    "t#buff" to "Buff talent strength", "t#mining" to "Mining talent power", "t#harvest" to "Harvest talent power",
-    "t#gather" to "Gathering buff strength", "t#smith" to "Forge talent strength",
+    "chain" to "Chain shot chance", "echo" to "Echo blast chance", "rank" to "All skill ranks",
+    "t#all" to "All skill power", "t#strike" to "Strike skill power", "t#multi" to "Combo skill power",
+    "t#area" to "Area skill power", "t#line" to "Line skill power", "t#barrage" to "Barrage skill power",
+    "t#buff" to "Buff skill strength", "t#mining" to "Mining skill power", "t#harvest" to "Harvest skill power",
+    "t#gather" to "Gathering buff strength", "t#smith" to "Forge skill strength",
 )
 
 /** Bonus keys shown as flat numbers instead of percentages. */
 val FLAT_BONUS = setOf("def", "rank")
 
-/** "Damage +12%", "Defense +6", "All talent ranks +1". */
+/** "Damage +12%", "Defense +6", "All skill ranks +1". */
 fun bonusText(k: String, v: Double): String {
     val name = BONUS_NAMES[k] ?: k
     return when {
@@ -669,6 +683,7 @@ var SHOP: List<ShopEntry> = buildList {
     add(ShopEntry("nano_gel", 90, "nano_gel"))
     add(ShopEntry("copper_bar", 40, "copper_bar"))
     add(ShopEntry("return_beacon", 120))
+    add(ShopEntry("study_lens", 400))
     add(ShopEntry("moss_stew", 60, "moss_stew"))
     add(ShopEntry("xp_tonic", 450, "xp_tonic"))
     add(ShopEntry("might_tonic", 450, "might_tonic"))

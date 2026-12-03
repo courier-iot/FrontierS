@@ -27,7 +27,7 @@ fun Game.rankUp(id: String) {
     val s = ACTIVE_BY_ID[id] ?: return
     lockReason(h, s)?.let { toast(it); return }
     if (h.pointRank(id) >= MAX_RANK) { toast("${s.name} is at max rank"); return }
-    if (h.talentPts <= 0) { toast("No Talent Points. You get one every $TALENT_EVERY levels."); return }
+    if (h.talentPts <= 0) { toast("No Skill Points. You get one every $TALENT_EVERY levels."); return }
     val fresh = h.rank(id) == 0
     h.load.ranks[id] = h.pointRank(id) + 1
     if (fresh) {
@@ -50,7 +50,7 @@ private fun autoBar(h: Hero, id: String) {
 fun Game.toggleBar(id: String) {
     val h = hero ?: return
     val s = ACTIVE_BY_ID[id] ?: return
-    if (s.res == Skill.MINING || s.res == Skill.HARVEST) { toast("Gathering talents swap onto the bar by themselves while you gather"); return }
+    if (s.res == Skill.MINING || s.res == Skill.HARVEST) { toast("Gathering skills swap onto the bar by themselves while you gather"); return }
     val bar = h.load.bar
     val at = bar.indexOf(id)
     if (at >= 0) {
@@ -58,7 +58,7 @@ fun Game.toggleBar(id: String) {
     } else {
         if (h.rank(id) <= 0) { toast("Unlock ${s.name} first"); return }
         val i = bar.indexOfFirst { it == null }
-        if (i < 0) { toast("Hotbar full: remove a talent first"); return }
+        if (i < 0) { toast("Hotbar full: remove a skill first"); return }
         bar[i] = id
     }
     sound(Sfx.UI)
@@ -122,7 +122,7 @@ fun Game.resetPassives() {
     if (!payRespec(h)) return
     h.passives.clear()
     world.invalidateStats()
-    toast("Skills reset")
+    toast("Talents reset")
     dirty = true
 }
 
@@ -137,7 +137,7 @@ fun Game.resetTalents() {
         if (h.rank(id) <= 0) h.load.bar[i] = null
     }
     world.skillCd.clear()
-    toast("Talents reset")
+    toast("Skills reset")
     dirty = true
 }
 
@@ -185,7 +185,8 @@ fun Game.useItem(id: String) {
         "telepass" -> if (acc.teleports >= TELEPORT_CAP) { toast("Teleports are full"); return }
         "lure", "horn" -> if (world.map.mobs.isEmpty() || world.map.boss) { toast("Use it on a combat stage"); return }
         "respec" -> { toast("Use it with RESET on the Abilities page"); return }
-        else -> if (d.use.startsWith("tome:")) { toast("Open Abilities and tap TOME on a talent"); return }
+        "bag" -> if (id in h.bags) { toast("${h.name} already uses a ${d.name}"); return }
+        else -> if (d.use.startsWith("tome:")) { toast("Open Abilities and tap TOME on a skill"); return }
     }
     if (d.use == "horn" && !world.canSummonMini()) { toast("This stage's mini-boss is already here"); return }
     spendCarried(id, 1)
@@ -194,6 +195,7 @@ fun Game.useItem(id: String) {
         "telepass" -> { acc.teleports = min(TELEPORT_CAP, acc.teleports + 5); toast("+5 teleports") }
         "lure" -> { world.lureT = 120f; toast("Elites are drawn in for 2 minutes!") }
         "horn" -> world.spawnMini()
+        "bag" -> { h.bags.add(id); toast("${d.name}: +${BAG_SLOTS[id] ?: 0} inventory slots for ${h.name}") }
         else -> {
             val now = System.currentTimeMillis()
             for ((k, v) in d.effect) h.effects[k] = Effect(v, now + d.dur * 1000L)

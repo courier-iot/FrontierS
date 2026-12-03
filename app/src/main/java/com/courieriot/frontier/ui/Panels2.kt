@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -99,11 +104,17 @@ fun QuestsPanel(vm: GameVM) {
                         Spacer(Modifier.height(4.dp))
                         val rewards = buildList {
                             add("⬡ ${q.credits}")
-                            q.items.forEach { (id, n) -> add("${n}x ${itemDef(id)?.name}") }
                             if (q.teleports > 0) add("◈ ${q.teleports} teleports")
-                            if (q.talentPts > 0) add("✦ ${q.talentPts} Talent Point")
+                            if (q.talentPts > 0) add("✦ ${q.talentPts} Skill Point")
                         }.joinToString(" · ")
-                        T("Reward: $rewards", Pal.Dim, 10.sp)
+                        var info by remember { mutableStateOf<String?>(null) }
+                        info?.let { ItemPopup(vm, it, Where.INFO, { info = null }) }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            T("Reward: $rewards", Pal.Dim, 10.sp)
+                            for ((id, n) in q.items) {
+                                ItemGlyph(itemDef(id), size = 28.dp, count = n) { info = id }
+                            }
+                        }
                         if (q.type == QType.HAVE) T("Items are handed over when you claim.", Pal.Dim, 10.sp)
                         Spacer(Modifier.height(6.dp))
                         PixelButton("CLAIM REWARD", Pal.Gold, enabled = game.questDone(), modifier = Modifier.fillMaxWidth()) { vm.act { claimQuest() } }
@@ -171,7 +182,7 @@ private fun DailyRow(vm: GameVM, i: Int, t: DailyTask) {
         QType.GATHER -> "Gather ${t.n} resources"
         QType.FORGE -> "Forge ${t.n} items"
         QType.SMELT -> "Smelt ${t.n} bars"
-        QType.CAST -> "Use talents ${t.n} times"
+        QType.CAST -> "Use skills ${t.n} times"
         else -> "Task"
     }
     Card(border = if (t.claimed) Pal.Green.copy(alpha = 0.5f) else Pal.Line) {
@@ -214,7 +225,9 @@ fun CodexPanel(vm: GameVM) {
             val def = SHARDS[m.id]
             val known = kills > 0
             val col = if (known) Color(m.color) else Pal.Dim
-            Card(border = if (tier > 0) col.copy(alpha = 0.7f) else Pal.Line) {
+            var open by remember { mutableStateOf(false) }
+            if (open && known) ShardPopup(vm, m.id) { open = false }
+            Card(border = if (tier > 0) col.copy(alpha = 0.7f) else Pal.Line, modifier = Modifier.clickable { open = true }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ShardGem(col, tier)
                     Spacer(Modifier.width(10.dp))
@@ -228,30 +241,58 @@ fun CodexPanel(vm: GameVM) {
                             if (known) "Lv ${m.lvl} · $kills defeated · $n shard${if (n == 1) "" else "s"}" else "Lv ${m.lvl} · not yet defeated",
                             Pal.Dim, 10.sp,
                         )
-                        if (def != null && known) {
-                            val per = if (def.bonus == "def") "+${fmt(def.per)}" else "+" + String.format("%.1f%%", def.per * 100)
-                            T("${def.desc} $per per tier · now ${if (tier == 0) "inactive" else "x$tier"}", if (tier > 0) Pal.Text else Pal.Dim, 10.sp)
-                            if (def.link.isNotEmpty()) {
-                                T(
-                                    "Link: +${(com.courieriot.frontier.game.SHARD_LINK_PER * 100).toInt()}% ${com.courieriot.frontier.game.TAG_NAMES[def.link] ?: def.link} talent power per tier",
-                                    if (tier > 0) Pal.Violet else Pal.Dim, 10.sp,
-                                )
-                            }
-                            val next = SHARD_TIERS.firstOrNull { it > n }
-                            if (next != null) Bar(n.toFloat() / next, col, Modifier.fillMaxWidth().padding(top = 3.dp), 4.dp)
-                        }
-                        if (known) {
-                            val seen = acc.seenDrops[m.id] ?: emptySet()
-                            val drops = m.drops.joinToString("  ") { d ->
-                                if (d.item in seen) "${itemDef(d.item)?.name} " + (if (tier >= 1) String.format("%.1f%%", d.chance * 100) else "") else "???"
-                            }
-                            T("Drops: $drops", Pal.Dim, 9.sp)
-                        }
+                        val next = SHARD_TIERS.firstOrNull { it > n }
+                        if (known && next != null) Bar(n.toFloat() / next, col, Modifier.fillMaxWidth().padding(top = 3.dp), 4.dp)
                     }
                 }
             }
         }
         item { Spacer(Modifier.height(12.dp)) }
+    }
+}
+
+/** Shard details: the account bonus, its skill link and the monster's drops (tap a drop for its info). */
+@Composable
+private fun ShardPopup(vm: GameVM, monster: String, onClose: () -> Unit) {
+    live(vm)
+    val acc = vm.game.acc
+    val m = MONSTERS[monster] ?: return
+    val kills = acc.monsterKills[m.id] ?: 0
+    val n = acc.shards[m.id] ?: 0
+    val tier = shardTier(n)
+    val def = SHARDS[m.id]
+    val col = Color(m.color)
+    var info by remember { mutableStateOf<String?>(null) }
+    info?.let { ItemPopup(vm, it, Where.INFO, { info = null }) }
+    Popup(onClose, col) {
+        PopupTitle(m.name, "Lv ${m.lvl} · $kills defeated · $n shards" + if (tier > 0) " · TIER ${roman(tier)}" else "", col, onClose) {
+            ShardGem(col, tier)
+        }
+        if (def != null) {
+            val per = if (def.bonus == "def") "+${fmt(def.per)}" else "+" + String.format("%.1f%%", def.per * 100)
+            T("${def.desc} $per per tier · now ${if (tier == 0) "inactive" else "x$tier"}", if (tier > 0) Pal.Text else Pal.Dim, 11.sp, modifier = Modifier.padding(top = 4.dp))
+            if (def.link.isNotEmpty()) {
+                T(
+                    "Link: +${(com.courieriot.frontier.game.SHARD_LINK_PER * 100).toInt()}% ${com.courieriot.frontier.game.TAG_NAMES[def.link] ?: def.link} skill power per tier",
+                    if (tier > 0) Pal.Violet else Pal.Dim, 10.sp,
+                )
+            }
+            val next = SHARD_TIERS.firstOrNull { it > n }
+            T(if (next != null) "Next tier at $next shards" else "Max tier", Pal.Dim, 10.sp)
+        }
+        Spacer(Modifier.height(6.dp))
+        T("DROPS", Pal.Dim, 10.sp, bold = true)
+        val seen = acc.seenDrops[m.id] ?: emptySet()
+        Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (dr in m.drops) {
+                val k = dr.item in seen
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    ItemGlyph(itemDef(dr.item), known = k, size = 34.dp, dim = !k) { if (k) info = dr.item }
+                    T(if (k && tier >= 1) String.format("%.1f%%", dr.chance * 100) else if (k) "" else "???", Pal.Dim, 8.sp)
+                }
+            }
+        }
+        T("Drop rates show from Tier I.", Pal.Dim, 9.sp)
     }
 }
 
@@ -288,9 +329,14 @@ fun RefineryList(vm: GameVM) {
     val h = game.hero ?: return
     @Suppress("UNUSED_VARIABLE") val tick = vm.hud
     val now = System.currentTimeMillis()
+    var qty by remember { mutableStateOf(10) }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 10.dp)) {
         item {
             T("Smelt 3 ore into 1 bar. Furnaces keep working while you're away. Bars go to your storage chest.", Pal.Dim, 11.sp, modifier = Modifier.padding(vertical = 6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 4.dp)) {
+                T("BARS PER TAP", Pal.Dim, 10.sp, bold = true, modifier = Modifier.padding(end = 6.dp))
+                QtyStepper(qty, 999, { qty = it })
+            }
         }
         items(game.acc.furnaces.indices.toList(), key = { "f$it" }) { i ->
             live(vm)
@@ -324,13 +370,13 @@ fun RefineryList(vm: GameVM) {
                                 small = true,
                                 sub = if (!ok) "Smith ${rd.lvl}" else "${ore / rd.oreQty} · ${game.refineSecs(rd).toInt()}s",
                                 modifier = Modifier.weight(1f),
-                            ) { vm.act { queueSmelt(i, rd, 10) } }
+                            ) { vm.act { queueSmelt(i, rd, qty) } }
                         }
                     }
                 }
             }
         }
-        item { T("Each tap queues up to 10 bars. Higher Smithing makes smelting faster.", Pal.Dim, 10.sp, modifier = Modifier.padding(vertical = 8.dp)) }
+        item { T("Each tap queues up to $qty bars (as much ore as you have). Higher Smithing makes smelting faster.", Pal.Dim, 10.sp, modifier = Modifier.padding(vertical = 8.dp)) }
     }
 }
 
@@ -381,7 +427,7 @@ fun AdvanceDialog(vm: GameVM) {
         title = { T("CHOOSE YOUR PATH", Pal.Gold, 15.sp, bold = true) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                T("This choice is permanent for ${h.name}. You get 3 Skill Points, 1 Talent Point, a new passive Skill tab and a new subclass Talent.", Pal.Dim, 11.sp)
+                T("This choice is permanent for ${h.name}. You get 3 Talent Points, 1 Skill Point, a new passive Talent tab and a new subclass Skill.", Pal.Dim, 11.sp)
                 Spacer(Modifier.height(8.dp))
                 for (s in subs) {
                     val c = Color(s.color)

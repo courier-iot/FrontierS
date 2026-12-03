@@ -79,6 +79,7 @@ import com.courieriot.frontier.game.enhance
 import com.courieriot.frontier.game.PLUS_STEP
 import com.courieriot.frontier.game.MAX_PLUS
 import com.courieriot.frontier.game.useItem
+import com.courieriot.frontier.game.baseId
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import com.courieriot.frontier.game.item as itemDef
 
@@ -227,14 +228,18 @@ private fun Compare(label: String, now: Double, new: Double) {
     }
 }
 
-enum class Where { EQUIPPED, INV, CHEST }
+/** Where a popup's item lives: decides which actions it offers. INFO is read-only; SHOP offers buying. */
+enum class Where { EQUIPPED, INV, CHEST, SHOP, INFO }
 
 /** One grid cell: an item id (may be a gear instance), its definition and how many. */
 data class Stack(val id: String, val d: ItemDef, val n: Int)
 
-/** Details card for one item, with stat comparison against what's equipped. */
+/**
+ * Item popup: description, stats and comparison against what's equipped, plus the actions that make
+ * sense where the item is (equip, use, sell, deposit, buy…). Tap outside to close.
+ */
 @Composable
-private fun ItemCard(vm: GameVM, id: String, where: Where, onClose: () -> Unit) {
+fun ItemPopup(vm: GameVM, id: String, where: Where, onClose: () -> Unit, price: Int = 0) {
     live(vm)
     val game = vm.game
     val h = game.hero ?: return
@@ -244,36 +249,31 @@ private fun ItemCard(vm: GameVM, id: String, where: Where, onClose: () -> Unit) 
         Where.INV -> h.inv[id] ?: 0
         Where.CHEST -> acc.count(id)
         Where.EQUIPPED -> 0
+        Where.SHOP, Where.INFO -> 0
     }
     val town = game.inTown()
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp))
-            .background(Pal.Panel)
-            .border(1.dp, Color(d.color), RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp))
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-            .padding(10.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            ItemGlyph(d, size = 44.dp)
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                T(gearName(id), Color(d.color), 14.sp, bold = true)
-                val kind = when {
-                    d.slot != null -> d.slot.label + (d.cls?.let { " · ${it.title}" } ?: "") + " · Lv ${d.lvl}"
-                    d.type == ItemType.CONSUMABLE -> "Supply"
-                    d.type == ItemType.KEY -> "Key item"
-                    else -> "Material"
-                }
-                val whereTxt = when (where) {
-                    Where.EQUIPPED -> "equipped"
-                    Where.INV -> "$n in inventory"
-                    Where.CHEST -> "$n in chest"
-                }
-                T("$kind  ·  $whereTxt", Pal.Dim, 11.sp)
-            }
-            PixelButton("✕", Pal.Dim, small = true) { onClose() }
+    var qty by remember(id, where) { mutableStateOf(1) }
+    val known = acc.seen(baseId(id)) || where != Where.INFO
+    Popup(onClose, Color(d.color)) {
+        val kind = when {
+            d.slot != null -> d.slot.label + (d.cls?.let { " · ${it.title}" } ?: "") + " · Lv ${d.lvl}"
+            d.type == ItemType.CONSUMABLE -> "Supply"
+            d.type == ItemType.KEY -> "Key item"
+            else -> "Material"
+        }
+        val whereTxt = when (where) {
+            Where.EQUIPPED -> "equipped"
+            Where.INV -> "$n in inventory"
+            Where.CHEST -> "$n in chest"
+            Where.SHOP -> "⬡ $price each · you have ${game.have(id)}"
+            Where.INFO -> if (known) "you have ${game.have(id)}" else "not discovered yet"
+        }
+        PopupTitle(if (known) gearName(id) else "???", "$kind  ·  $whereTxt", Color(d.color), onClose) {
+            ItemGlyph(d, known = known, size = 44.dp, dim = !known)
+        }
+        if (!known) {
+            T("Find this item to learn more about it.", Pal.Dim, 11.sp, modifier = Modifier.padding(top = 6.dp))
+            return@Popup
         }
         if (d.desc.isNotEmpty()) {
             Spacer(Modifier.height(4.dp))
@@ -322,8 +322,31 @@ private fun ItemCard(vm: GameVM, id: String, where: Where, onClose: () -> Unit) 
             val s = statLine(d)
             if (s.isNotEmpty()) T(s, Pal.Text, 11.sp)
         }
+        T("Sells for ⬡ ${fmt(gearValue(id))}", Pal.Dim, 10.sp, modifier = Modifier.padding(top = 4.dp))
+        if (where == Where.INFO) return@Popup
+
+        // quantity (stackable items only)
+        val maxQty = when (where) {
+            Where.SHOP -> if (price > 0) (acc.credits / price).toInt().coerceIn(1, 9999) else 1
+            Where.INV, Where.CHEST -> n
+            else -> 1
+        }
+        val stack = slot == null && maxQty > 1 && where != Where.EQUIPPED
+        if (stack) {
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                T("AMOUNT", Pal.Dim, 10.sp, bold = true, modifier = Modifier.padding(end = 6.dp))
+                QtyStepper(qty, maxQty, { qty = it })
+            }
+        }
+        val q = if (stack) qty.coerceIn(1, maxQty) else 1
         Spacer(Modifier.height(8.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (where == Where.SHOP) {
+                PixelButton("BUY ×$q", Pal.Gold, enabled = acc.credits >= price.toDouble() * q, small = true, sub = "⬡ ${fmt(price.toDouble() * q)}") {
+                    vm.act { buy(id, price, q) }
+                }
+            } else {
             if (where == Where.EQUIPPED && slot != null) {
                 PixelButton("UNEQUIP", Pal.Cyan, small = true) { vm.act { unequip(slot) }; onClose() }
             } else if (slot != null) {
@@ -335,10 +358,10 @@ private fun ItemCard(vm: GameVM, id: String, where: Where, onClose: () -> Unit) 
                 PixelButton(why ?: "EQUIP", Pal.Cyan, enabled = why == null && n > 0, small = true) { vm.act { equip(id) }; onClose() }
             }
             if (slot != null && where != Where.CHEST && gearPlus(id) < MAX_PLUS) {
-                val town = vm.game.world.map.town
                 PixelButton("UPGRADE", Pal.Gold, small = true, sub = if (town) "+${gearPlus(id) + 1}" else "at Forge") {
                     vm.forgeTab = 6
                     vm.upgradeSel = id
+                    onClose()
                     vm.togglePanel(com.courieriot.frontier.Tab.FORGE)
                 }
             }
@@ -347,22 +370,22 @@ private fun ItemCard(vm: GameVM, id: String, where: Where, onClose: () -> Unit) 
                 PixelButton("USE", Pal.Green, small = true) { vm.act { useItem(id) } }
             }
             if (d.use?.startsWith("tome:") == true || d.use == "respec") {
-                PixelButton("ABILITIES", Pal.Violet, small = true, sub = "use there") { vm.togglePanel(com.courieriot.frontier.Tab.ABILITIES); onClose() }
+                PixelButton("ABILITIES", Pal.Violet, small = true, sub = "use there") { onClose(); vm.togglePanel(com.courieriot.frontier.Tab.ABILITIES) }
             }
             if (where == Where.INV && n > 0) {
-                PixelButton("DEPOSIT", Pal.Violet, enabled = town, small = true, sub = if (town) "all $n" else "in town") { vm.act { deposit(id, n) }; onClose() }
+                PixelButton("DEPOSIT ×$q", Pal.Violet, enabled = town, small = true, sub = if (town) "to chest" else "in town") { vm.act { deposit(id, q) } }
             }
             if (where == Where.CHEST && n > 0) {
-                PixelButton("WITHDRAW", Pal.Violet, enabled = town, small = true, sub = if (town) "all $n" else "in town") { vm.act { withdraw(id, n) } }
+                PixelButton("WITHDRAW ×$q", Pal.Violet, enabled = town, small = true, sub = if (town) "to bag" else "in town") { vm.act { withdraw(id, q) } }
             }
-            if (where != Where.EQUIPPED && n > 0) {
+            if ((where == Where.INV || where == Where.CHEST) && n > 0) {
                 val chest = where == Where.CHEST
-                PixelButton("SELL 1", Pal.Gold, small = true, sub = "⬡ ${fmt(gearValue(id))}") { vm.act { sell(id, 1, chest) } }
-                if (n > 1) PixelButton("SELL ALL", Pal.Gold, small = true, sub = "⬡ ${fmt(gearValue(id) * n)}") { vm.act { sell(id, n, chest) }; onClose() }
+                PixelButton("SELL ×$q", Pal.Gold, small = true, sub = "⬡ ${fmt(gearValue(id) * q)}") { vm.act { sell(id, q, chest) } }
             }
-            if (where != Where.EQUIPPED && d.type != ItemType.KEY) {
+            if ((where == Where.INV || where == Where.CHEST) && d.type != ItemType.KEY) {
                 val on = id in acc.autoSell
                 PixelButton(if (on) "AUTO-SELL ✓" else "AUTO-SELL", if (on) Pal.Gold else Pal.Dim, small = true, sub = "on pickup") { vm.act { toggleAutoSell(id) } }
+            }
             }
         }
     }
@@ -477,11 +500,10 @@ fun GearPanel(vm: GameVM) {
             Where.EQUIPPED -> h.equip.values.contains(s)
             Where.INV -> (h.inv[s] ?: 0) > 0
             Where.CHEST -> acc.count(s) > 0
+            else -> false
         }
         if (s != null && stillThere) {
-            Box(Modifier.align(Alignment.BottomCenter)) {
-                ItemCard(vm, s, selWhere) { sel = null }
-            }
+            ItemPopup(vm, s, selWhere, { sel = null })
         }
     }
 }
@@ -508,6 +530,7 @@ fun StatsPanel(vm: GameVM) {
 
 @Composable
 private fun StatPoints(vm: GameVM) {
+    var per by remember { mutableStateOf(1) }
     PanelList {
         item {
             live(vm)
@@ -530,6 +553,8 @@ private fun StatPoints(vm: GameVM) {
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 T("POINTS TO SPEND: ${h.statPts}", if (h.statPts > 0) Pal.Gold else Pal.Dim, 12.sp, bold = true)
                 Spacer(Modifier.weight(1f))
+                QtyStepper(per, h.statPts.coerceAtLeast(1), { per = it })
+                Spacer(Modifier.width(6.dp))
                 PixelButton("AUTO", Pal.Gold, enabled = h.statPts > 0, small = true) { vm.act { autoStats() } }
             }
         }
@@ -542,9 +567,8 @@ private fun StatPoints(vm: GameVM) {
                     T(STAT_NAMES[i], if (main) Color(h.cls.color) else Pal.Text, 14.sp, bold = true, modifier = Modifier.width(44.dp))
                     T("${h.stats[i]}", Pal.Text, 16.sp, bold = true, modifier = Modifier.width(44.dp))
                     T(STAT_DESC[i], Pal.Dim, 10.sp, modifier = Modifier.weight(1f))
-                    PixelButton("+1", Pal.Cyan, enabled = h.statPts > 0, small = true) { vm.act { addStat(i, 1) } }
-                    Spacer(Modifier.width(4.dp))
-                    PixelButton("+10", Pal.Cyan, enabled = h.statPts > 0, small = true) { vm.act { addStat(i, 10) } }
+                    val q = per.coerceIn(1, h.statPts.coerceAtLeast(1))
+                    PixelButton("+$q", Pal.Cyan, enabled = h.statPts > 0, small = true) { vm.act { addStat(i, q) } }
                 }
             }
         }
@@ -644,7 +668,7 @@ private fun SkillsSheet(vm: GameVM) {
             }
         }
         item {
-            T("Class skills: Vanguard → Mining · Void Mage → Harvesting · Gunslinger → Smithing", Pal.Dim, 10.sp, modifier = Modifier.padding(vertical = 8.dp))
+            T("Class specialties: Vanguard → Mining · Void Mage → Harvesting · Gunslinger → Smithing", Pal.Dim, 10.sp, modifier = Modifier.padding(vertical = 8.dp))
         }
     }
 }
@@ -702,10 +726,14 @@ private fun RecipeCard(vm: GameVM, r: Recipe) {
     val acc = vm.game.acc
     val d = itemDef(r.out) ?: return
     val can = vm.game.canCraft(r)
-    Card(border = if (can) Color(d.color).copy(alpha = 0.7f) else Pal.Line) {
+    var open by remember { mutableStateOf(false) }
+    var info by remember { mutableStateOf<String?>(null) }
+    if (open) RecipePopup(vm, r) { open = false }
+    info?.let { ItemPopup(vm, it, Where.INFO, { info = null }) }
+    Card(border = if (can) Color(d.color).copy(alpha = 0.7f) else Pal.Line, modifier = Modifier.clickable { open = true }) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                ItemGlyph(d, size = 40.dp, count = r.qty)
+                ItemGlyph(d, size = 40.dp, count = r.qty) { open = true }
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
                     T(d.name, Color(d.color), 13.sp, bold = true)
@@ -713,10 +741,6 @@ private fun RecipeCard(vm: GameVM, r: Recipe) {
                     if (info.isNotBlank()) T(info, Pal.Dim, 10.sp, maxLines = 2)
                 }
                 PixelButton("FORGE", Pal.Gold, enabled = can, small = true) { vm.act { craft(r) } }
-                if (d.type != ItemType.GEAR) {
-                    Spacer(Modifier.width(4.dp))
-                    PixelButton("x5", Pal.Gold, enabled = can, small = true) { vm.act { craft(r, 5) } }
-                }
             }
             Spacer(Modifier.height(6.dp))
             Row(
@@ -728,7 +752,7 @@ private fun RecipeCard(vm: GameVM, r: Recipe) {
                     val seen = acc.seen(id)
                     val have = vm.game.have(id)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        ItemGlyph(itemDef(id), known = seen, size = 26.dp, dim = !seen)
+                        ItemGlyph(itemDef(id), known = seen, size = 26.dp, dim = !seen) { info = id }
                         Spacer(Modifier.width(3.dp))
                         Column {
                             T(if (seen) itemDef(id)?.name ?: id else "???", if (seen) Pal.Text else Pal.Dim, 9.sp)
@@ -738,6 +762,50 @@ private fun RecipeCard(vm: GameVM, r: Recipe) {
                 }
                 T("⬡ ${r.credits}", if (acc.credits >= r.credits) Pal.Gold else Pal.Red, 11.sp, bold = true)
             }
+        }
+    }
+}
+
+/** Recipe popup: what the item does, what it costs, and forging several at once. */
+@Composable
+private fun RecipePopup(vm: GameVM, r: Recipe, onClose: () -> Unit) {
+    live(vm)
+    val game = vm.game
+    val acc = game.acc
+    val d = itemDef(r.out) ?: return
+    var qty by remember(r.out) { mutableStateOf(1) }
+    // how many times this recipe can be paid for right now
+    val most = buildList {
+        for ((id, n) in r.cost) add(game.have(id) / n)
+        if (r.credits > 0) add((acc.credits / r.credits).toInt())
+    }.minOrNull()?.coerceAtLeast(0) ?: 0
+    Popup(onClose, Color(d.color)) {
+        PopupTitle(d.name, (if (d.slot != null) "${d.slot.label} · Lv ${d.lvl}" else "Makes ${r.qty}") + " · you have ${game.have(r.out)}", Color(d.color), onClose) {
+            ItemGlyph(d, size = 44.dp, count = r.qty)
+        }
+        if (d.desc.isNotEmpty()) T(d.desc, Pal.Text, 11.sp, modifier = Modifier.padding(top = 4.dp))
+        val st = (if (d.slot != null) "Lv ${d.lvl} · " else "") + statLine(d)
+        if (st.isNotBlank()) T(st, Pal.Cyan, 11.sp)
+        Spacer(Modifier.height(6.dp))
+        T("COSTS (each)", Pal.Dim, 10.sp, bold = true)
+        for ((id, n) in r.cost) {
+            val seen = acc.seen(id)
+            val have = game.have(id)
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 1.dp)) {
+                ItemGlyph(itemDef(id), known = seen, size = 24.dp, dim = !seen)
+                T("  ${if (seen) itemDef(id)?.name ?: id else "???"}", if (seen) Pal.Text else Pal.Dim, 11.sp, modifier = Modifier.weight(1f))
+                T("$have / ${n * qty}", if (have >= n * qty) Pal.Green else Pal.Red, 11.sp, bold = true)
+            }
+        }
+        T("⬡ ${fmt(r.credits.toDouble() * qty)}", if (acc.credits >= r.credits.toDouble() * qty) Pal.Gold else Pal.Red, 12.sp, bold = true)
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (d.type != ItemType.GEAR) {
+                QtyStepper(qty, most.coerceAtLeast(1), { qty = it })
+                Spacer(Modifier.width(8.dp))
+            }
+            val q = if (d.type == ItemType.GEAR) 1 else qty
+            PixelButton("FORGE ×$q", Pal.Gold, enabled = most >= q && game.canCraft(r), small = true) { vm.act { craft(r, q) } }
         }
     }
 }
@@ -763,25 +831,23 @@ fun ShopPanel(vm: GameVM) {
             PanelList {
                 items(visible, key = { it.item }) { e ->
                     live(vm)
-                    val d = itemDef(e.item) ?: return@items
-                    Card {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            ItemGlyph(d, size = 40.dp)
+                    val d = itemDef(e.item)
+                    if (d != null) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 2.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Pal.Panel)
+                                .border(1.dp, if (sel == e.item) Color(d.color) else Pal.Line, RoundedCornerShape(8.dp))
+                                .clickable { sel = e.item }
+                                .padding(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ItemGlyph(d, size = 34.dp)
                             Spacer(Modifier.width(8.dp))
-                            Column(Modifier.weight(1f)) {
-                                T(d.name, Color(d.color), 13.sp, bold = true)
-                                val info = (if (d.slot != null) "Lv ${d.lvl} · " else "") + statLine(d)
-                                T(info, Pal.Dim, 10.sp, maxLines = 2)
-                            }
-                            PixelButton("BUY", Pal.Gold, enabled = acc.credits >= e.price, small = true, sub = "⬡ ${e.price}") {
-                                vm.act { buy(e.item, e.price) }
-                            }
-                            if (d.type == ItemType.CONSUMABLE) {
-                                Spacer(Modifier.width(4.dp))
-                                PixelButton("x10", Pal.Gold, enabled = acc.credits >= e.price * 10, small = true, sub = "⬡ ${e.price * 10}") {
-                                    vm.act { buy(e.item, e.price, 10) }
-                                }
-                            }
+                            T(d.name, Color(d.color), 13.sp, bold = true, maxLines = 1, modifier = Modifier.weight(1f))
+                            T("⬡ ${e.price}", if (acc.credits >= e.price) Pal.Gold else Pal.Red, 12.sp, bold = true)
                         }
                     }
                 }
@@ -789,8 +855,12 @@ fun ShopPanel(vm: GameVM) {
                 if (locked > 0) item {
                     T("$locked more item${if (locked > 1) "s" else ""} will be stocked as you discover materials…", Pal.Dim, 11.sp, modifier = Modifier.padding(vertical = 8.dp))
                 }
+                item { T("Tap an item for details and buying.", Pal.Dim, 10.sp, modifier = Modifier.padding(vertical = 6.dp)) }
                 item { Spacer(Modifier.height(12.dp)) }
             }
+            val s = sel
+            val entry = SHOP.firstOrNull { it.item == s }
+            if (s != null && entry != null) ItemPopup(vm, s, Where.SHOP, { sel = null }, price = entry.price)
         } else {
             val cargo = h.inv.entries.mapNotNull { (id, n) -> itemDef(id)?.let { Stack(id, it, n) } }
                 .sortedWith(compareBy<Stack>({ it.d.type.ordinal }, { it.d.name }))
@@ -809,7 +879,7 @@ fun ShopPanel(vm: GameVM) {
                 }
                 val s = sel
                 if (s != null && (h.inv[s] ?: 0) > 0) {
-                    Box(Modifier.align(Alignment.BottomCenter)) { ItemCard(vm, s, Where.INV) { sel = null } }
+                    ItemPopup(vm, s, Where.INV, { sel = null })
                 }
             }
         }
@@ -871,8 +941,8 @@ fun CrewPanel(vm: GameVM) {
                         T(
                             "Mining ${h.skillLvl[Skill.MINING]} · Harvest ${h.skillLvl[Skill.HARVEST]} · Smith ${h.skillLvl[Skill.SMITHING]}" +
                                 (if (h.statPts > 0) " · ${h.statPts} stat pts" else "") +
-                                (if (h.skillPts > 0) " · ${h.skillPts} skill pts" else "") +
-                                (if (h.talentPts > 0) " · ${h.talentPts} talent pts" else ""),
+                                (if (h.skillPts > 0) " · ${h.skillPts} talent pts" else "") +
+                                (if (h.talentPts > 0) " · ${h.talentPts} skill pts" else ""),
                             Pal.Dim, 10.sp,
                         )
                     }

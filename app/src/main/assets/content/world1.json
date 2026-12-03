@@ -594,6 +594,73 @@
       "bonus": { "cdr": 0.05, "atkspd": 0.05 }
     },
     {
+      "id": "study_lens",
+      "name": "Study Lens",
+      "type": "GEAR",
+      "value": 120,
+      "color": "#FFB57BFF",
+      "slot": "TRINKET",
+      "lvl": 2,
+      "bonus": { "xp": 0.01 },
+      "desc": "A cheap scope for watching how monsters move."
+    },
+    {
+      "id": "field_journal",
+      "name": "Field Journal",
+      "type": "GEAR",
+      "value": 500,
+      "color": "#FFC79BFF",
+      "slot": "RELIC",
+      "lvl": 8,
+      "bonus": { "xp": 0.02 },
+      "desc": "Notes from every stage you've cleared."
+    },
+    {
+      "id": "scholar_band",
+      "name": "Scholar's Band",
+      "type": "GEAR",
+      "value": 1200,
+      "color": "#FFD8B0FF",
+      "slot": "TRINKET",
+      "lvl": 15,
+      "bonus": { "xp": 0.03 },
+      "desc": "A crystal band that hums when you learn something."
+    },
+    { "id": "star_fragment", "name": "Star Fragment", "type": "MATERIAL", "value": 5000, "color": "#FFFFF0A0", "desc": "Extremely rare. Any monster might drop one (about 1 in 50,000; mini-bosses far more often)." },
+    {
+      "id": "starlit_charm",
+      "name": "Starlit Charm",
+      "type": "GEAR",
+      "value": 20000,
+      "color": "#FFFFF0A0",
+      "slot": "TRINKET",
+      "lvl": 10,
+      "bonus": { "xp": 0.09, "drop": 0.09 },
+      "desc": "Rare. Forged around a Star Fragment."
+    },
+    {
+      "id": "ancient_codex",
+      "name": "Ancient Codex",
+      "type": "GEAR",
+      "value": 60000,
+      "color": "#FFFFC23D",
+      "slot": "RELIC",
+      "lvl": 20,
+      "bonus": { "xp": 0.12, "drop": 0.12 },
+      "desc": "Rare. Bound from the trophy of every mini-boss on Kepler-9."
+    },
+    {
+      "id": "kepler_heart",
+      "name": "Heart of Kepler",
+      "type": "GEAR",
+      "value": 200000,
+      "color": "#FFFF5BE1",
+      "slot": "TRINKET",
+      "lvl": 36,
+      "bonus": { "xp": 0.18, "drop": 0.18 },
+      "desc": "Legendary. The Hive Queen very rarely drops one; forging it is a huge undertaking."
+    },
+    {
       "id": "void_drill",
       "name": "Void Drill",
       "type": "GEAR",
@@ -603,7 +670,7 @@
       "lvl": 30,
       "power": 34,
       "bonus": { "t#mining": 0.2 },
-      "desc": "Mining tool. Boosts mining talents."
+      "desc": "Mining tool. Boosts mining skills."
     },
     {
       "id": "star_scythe",
@@ -615,7 +682,7 @@
       "lvl": 30,
       "power": 34,
       "bonus": { "t#harvest": 0.2 },
-      "desc": "Harvesting tool. Boosts harvest talents."
+      "desc": "Harvesting tool. Boosts harvest skills."
     },
     {
       "id": "moss_stew",
@@ -726,12 +793,19 @@
     { "id": "tele_pass", "name": "Teleport Pass", "type": "CONSUMABLE", "value": 500, "color": "#FF3DA0FF", "desc": "Tap USE: +5 teleports.", "use": "telepass" },
     { "id": "elite_lure", "name": "Elite Lure", "type": "CONSUMABLE", "value": 200, "color": "#FFFFD25A", "desc": "Tap USE on a combat stage: elites appear far more often for 2 min.", "use": "lure" },
     { "id": "boss_horn", "name": "War Horn", "type": "CONSUMABLE", "value": 600, "color": "#FFFF9A3D", "desc": "Tap USE on a combat stage: summons its mini-boss right away.", "use": "horn" },
-    { "id": "respec_token", "name": "Respec Token", "type": "CONSUMABLE", "value": 800, "color": "#FFFF8AE6", "desc": "Resets your Skills or Talents for free (RESET on the Abilities page).", "use": "respec" },
-    { "id": "tome_vanguard", "name": "Tome of Blades", "type": "CONSUMABLE", "value": 1000, "color": "#FFFF9A3D", "desc": "+1 rank to one Vanguard talent, on top of your points (up to +5 each). Use it from the Abilities page.", "use": "tome:VANGUARD" },
-    { "id": "tome_gunslinger", "name": "Tome of Rounds", "type": "CONSUMABLE", "value": 1000, "color": "#FF3DE0FF", "desc": "+1 rank to one Gunslinger talent, on top of your points (up to +5 each). Use it from the Abilities page.", "use": "tome:GUNSLINGER" },
-    { "id": "tome_voidmage", "name": "Tome of the Void", "type": "CONSUMABLE", "value": 1000, "color": "#FFB57BFF", "desc": "+1 rank to one Void Mage talent, on top of your points (up to +5 each). Use it from the Abilities page.", "use": "tome:VOIDMAGE" },
-    { "id": "tome_trades", "name": "Tome of Trades", "type": "CONSUMABLE", "value": 1000, "color": "#FF5AFF8A", "desc": "+1 rank to one resource talent, on top of your points (up to +5 each). Use it from the Abilities page.", "use": "tome:res" },
-    { "id": "tome_grand", "name": "Grand Tome", "type": "CONSUMABLE", "value": 1000, "color": "#FFFF5BE1", "desc": "+1 rank to one  talent, on top of your points (up to +5 each). Use it from the Abilities page.", "use": "tome:any" }
+    { "id": "respec_token", "name": "Respec Token", "type": "CONSUMABLE", "value": 800, "color": "#FFFF8AE6", "desc": "Resets your Talents or Skills for free (RESET on the Abilities page).", "use": "respec" },
+    { "id": "bag_scout", "name": "Scout Pouch", "type": "CONSUMABLE", "value": 150, "color": "#FFB08060", "desc": "Tap USE: +2 inventory slots for this starfarer, permanently. Each starfarer can use one Scout Pouch.", "use": "bag" },
+    { "id": "bag_dune", "name": "Dune Satchel", "type": "CONSUMABLE", "value": 400, "color": "#FFD8A060", "desc": "Tap USE: +3 inventory slots for this starfarer, permanently. Each starfarer can use one Dune Satchel.", "use": "bag" },
+    { "id": "bag_crystal", "name": "Crystal Pack", "type": "CONSUMABLE", "value": 900, "color": "#FF7DF9FF", "desc": "Tap USE: +3 inventory slots for this starfarer, permanently. Each starfarer can use one Crystal Pack.", "use": "bag" },
+    { "id": "bag_spore", "name": "Spore Duffel", "type": "CONSUMABLE", "value": 2000, "color": "#FFD0FF5A", "desc": "Tap USE: +4 inventory slots for this starfarer, permanently. Each starfarer can use one Spore Duffel.", "use": "bag" },
+    { "id": "bag_thorn", "name": "Thorn Haversack", "type": "CONSUMABLE", "value": 3500, "color": "#FFFF7A5A", "desc": "Tap USE: +4 inventory slots for this starfarer, permanently. Each starfarer can use one Thorn Haversack.", "use": "bag" },
+    { "id": "bag_hive", "name": "Hive Hoard Bag", "type": "CONSUMABLE", "value": 6000, "color": "#FFC6FF3D", "desc": "Tap USE: +5 inventory slots for this starfarer, permanently. Each starfarer can use one Hive Hoard Bag.", "use": "bag" },
+    { "id": "bag_queen", "name": "Queen's Coffer", "type": "CONSUMABLE", "value": 12000, "color": "#FFFF5BE1", "desc": "Tap USE: +6 inventory slots for this starfarer, permanently. Each starfarer can use one Queen's Coffer.", "use": "bag" },
+    { "id": "tome_vanguard", "name": "Tome of Blades", "type": "CONSUMABLE", "value": 1000, "color": "#FFFF9A3D", "desc": "+1 rank to one Vanguard skill, on top of your points (up to +5 each). Use it from the Abilities page.", "use": "tome:VANGUARD" },
+    { "id": "tome_gunslinger", "name": "Tome of Rounds", "type": "CONSUMABLE", "value": 1000, "color": "#FF3DE0FF", "desc": "+1 rank to one Gunslinger skill, on top of your points (up to +5 each). Use it from the Abilities page.", "use": "tome:GUNSLINGER" },
+    { "id": "tome_voidmage", "name": "Tome of the Void", "type": "CONSUMABLE", "value": 1000, "color": "#FFB57BFF", "desc": "+1 rank to one Void Mage skill, on top of your points (up to +5 each). Use it from the Abilities page.", "use": "tome:VOIDMAGE" },
+    { "id": "tome_trades", "name": "Tome of Trades", "type": "CONSUMABLE", "value": 1000, "color": "#FF5AFF8A", "desc": "+1 rank to one resource skill, on top of your points (up to +5 each). Use it from the Abilities page.", "use": "tome:res" },
+    { "id": "tome_grand", "name": "Grand Tome", "type": "CONSUMABLE", "value": 1000, "color": "#FFFF5BE1", "desc": "+1 rank to one  skill, on top of your points (up to +5 each). Use it from the Abilities page.", "use": "tome:any" }
   ],
   "monsters": [
     {
@@ -1960,6 +2034,75 @@
       "credits": 3000
     },
     {
+      "out": "bag_scout",
+      "qty": 1,
+      "cost": [
+        ["mite_shell", 25],
+        ["slug_gel", 15]
+      ],
+      "credits": 75
+    },
+    {
+      "out": "bag_dune",
+      "qty": 1,
+      "cost": [
+        ["dune_shell", 25],
+        ["sand_wing", 20],
+        ["copper_bar", 3]
+      ],
+      "credits": 200
+    },
+    {
+      "out": "bag_crystal",
+      "qty": 1,
+      "cost": [
+        ["crystal_leg", 25],
+        ["bat_wing", 20],
+        ["iron_bar", 3]
+      ],
+      "credits": 450
+    },
+    {
+      "out": "bag_spore",
+      "qty": 1,
+      "cost": [
+        ["spore_sack", 30],
+        ["lizard_fang", 20],
+        ["prism_bar", 3]
+      ],
+      "credits": 1000
+    },
+    {
+      "out": "bag_thorn",
+      "qty": 1,
+      "cost": [
+        ["vine_silk", 25],
+        ["thorn_wing", 25],
+        ["prism_bar", 4]
+      ],
+      "credits": 1750
+    },
+    {
+      "out": "bag_hive",
+      "qty": 1,
+      "cost": [
+        ["hive_chitin", 30],
+        ["royal_plate", 15],
+        ["void_bar", 4]
+      ],
+      "credits": 3000
+    },
+    {
+      "out": "bag_queen",
+      "qty": 1,
+      "cost": [
+        ["queen_jelly", 2],
+        ["royal_plate", 30],
+        ["void_bar", 6]
+      ],
+      "credits": 6000
+    },
+    {
       "out": "set_crater_helm",
       "qty": 1,
       "cost": [
@@ -2420,6 +2563,73 @@
       "credits": 2600
     },
     {
+      "out": "study_lens",
+      "qty": 1,
+      "cost": [
+        ["mite_shell", 15],
+        ["slug_gel", 10]
+      ],
+      "credits": 300
+    },
+    {
+      "out": "field_journal",
+      "qty": 1,
+      "cost": [
+        ["dune_shell", 20],
+        ["sand_wing", 15],
+        ["amber", 1]
+      ],
+      "credits": 1200
+    },
+    {
+      "out": "scholar_band",
+      "qty": 1,
+      "cost": [
+        ["crystal_leg", 20],
+        ["gem_scale", 10],
+        ["iron_bar", 4]
+      ],
+      "credits": 3000
+    },
+    {
+      "out": "starlit_charm",
+      "qty": 1,
+      "cost": [
+        ["star_fragment", 1],
+        ["opal", 3],
+        ["amber", 5]
+      ],
+      "credits": 100000
+    },
+    {
+      "out": "ancient_codex",
+      "qty": 1,
+      "cost": [
+        ["trophy_matriarch", 1],
+        ["trophy_tyrant", 1],
+        ["trophy_colossus", 1],
+        ["trophy_elder", 1],
+        ["trophy_behemoth", 1],
+        ["trophy_alpha", 1],
+        ["trophy_overseer", 1],
+        ["trophy_champion", 1],
+        ["opal", 5],
+        ["void_pearl", 3]
+      ],
+      "credits": 400000
+    },
+    {
+      "out": "kepler_heart",
+      "qty": 1,
+      "cost": [
+        ["star_fragment", 3],
+        ["queen_jelly", 10],
+        ["void_pearl", 10],
+        ["trophy_champion", 3]
+      ],
+      "credits": 1500000
+    },
+    {
       "out": "void_drill",
       "qty": 1,
       "cost": [
@@ -2452,6 +2662,7 @@
     { "item": "nano_gel", "price": 90, "needs": "nano_gel" },
     { "item": "copper_bar", "price": 40, "needs": "copper_bar" },
     { "item": "return_beacon", "price": 120, "needs": null },
+    { "item": "study_lens", "price": 400, "needs": null },
     { "item": "moss_stew", "price": 60, "needs": "moss_stew" },
     { "item": "xp_tonic", "price": 450, "needs": "xp_tonic" },
     { "item": "might_tonic", "price": 450, "needs": "might_tonic" },
@@ -2476,8 +2687,8 @@
     },
     { "title": "Gooey Business", "text": "Bring me 10 Slug Gel for the medics.", "type": "HAVE", "key": "slug_gel", "n": 10, "credits": 200, "items": [], "teleports": 0, "talentPts": 0 },
     {
-      "title": "Talent Training",
-      "text": "Spend a Talent Point on the Abilities page: reach 2 total talent ranks.",
+      "title": "Skill Training",
+      "text": "Spend a Skill Point on the Abilities page: reach 2 total skill ranks.",
       "type": "RANK",
       "key": "",
       "n": 2,
@@ -2492,7 +2703,7 @@
     { "title": "Ore Haul", "text": "Mine 20 Copper Ore.", "type": "GATHER", "key": "copper_ore", "n": 20, "credits": 300, "items": [], "teleports": 0, "talentPts": 0 },
     {
       "title": "Burst of Effort",
-      "text": "Use resource talents (Ore Burst, Bloom Surge…) 5 times while gathering.",
+      "text": "Use resource skills (Ore Burst, Bloom Surge…) 5 times while gathering.",
       "type": "CAST",
       "key": "res",
       "n": 5,
@@ -2576,7 +2787,7 @@
     { "title": "Veteran", "text": "Reach level 20.", "type": "LEVEL", "key": "", "n": 20, "credits": 2000, "items": [], "teleports": 10, "talentPts": 0 },
     {
       "title": "Studied",
-      "text": "Reach 10 total talent ranks.",
+      "text": "Reach 10 total skill ranks.",
       "type": "RANK",
       "key": "",
       "n": 10,
@@ -2646,7 +2857,7 @@
   "upgrades": [
     { "id": "spawn", "name": "Spawn Beacon", "desc": "+1 monster on every combat stage", "max": 4, "base": 500, "growth": 3 },
     { "id": "respawn", "name": "Respawn Accelerator", "desc": "Monsters respawn 12% faster", "max": 5, "base": 400, "growth": 2.5 },
-    { "id": "bags", "name": "Cargo Bag", "desc": "+4 inventory slots for every starfarer", "max": 5, "base": 300, "growth": 2.5 },
+    { "id": "bags", "name": "Cargo Bag", "desc": "+4 inventory slots for every starfarer", "max": 10, "base": 300, "growth": 2 },
     { "id": "furnace", "name": "Extra Furnace", "desc": "+1 refinery furnace", "max": 2, "base": 2000, "growth": 4 },
     { "id": "magnet", "name": "Loot Magnet", "desc": "Ground loot auto-collects 1s sooner", "max": 3, "base": 800, "growth": 3 },
     { "id": "bunks", "name": "Bunk Beds", "desc": "+2% AFK gain rate for every starfarer", "max": 5, "base": 1500, "growth": 2.6 },

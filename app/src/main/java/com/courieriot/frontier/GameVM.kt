@@ -414,6 +414,11 @@ class GameVM(app: Application) : AndroidViewModel(app) {
         game.world.hold(wx, wy)
     }
 
+    fun closePanel() {
+        if (panel != null) audio.play(Sfx.UI)
+        panel = null
+    }
+
     fun togglePanel(t: Tab) {
         audio.play(Sfx.UI)
         if (t == Tab.MAP) {

@@ -89,6 +89,14 @@ fun GameScreen(vm: GameVM) {
             .background(Pal.Bg),
     ) {
         WorldCanvas(vm)
+        // with a menu open, a tap on the world only closes the menu (tap again to move)
+        if (vm.panel != null) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { vm.closePanel() },
+            )
+        }
         Box(
             Modifier
                 .fillMaxSize()
@@ -184,6 +192,13 @@ private fun Hud(vm: GameVM, modifier: Modifier) {
                 }
                 T("$label ${t.toInt() + 1}s", Pal.Green, 9.sp, bold = true, modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Glass).padding(horizontal = 6.dp, vertical = 2.dp))
             }
+            val xpMult = com.courieriot.frontier.game.stageXpMult(h.lvl, w.mapIdx)
+            if (xpMult < 1.0) {
+                T(
+                    "OUT-LEVELED · ${(xpMult * 100).toInt()}% XP", Pal.Gold, 9.sp, bold = true,
+                    modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Glass).padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
             if (w.lureT > 0f) {
                 T("LURE ${w.lureT.toInt() + 1}s", Pal.Gold, 9.sp, bold = true, modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Glass).padding(horizontal = 6.dp, vertical = 2.dp))
             }
@@ -238,7 +253,7 @@ private fun Hotbar(vm: GameVM, modifier: Modifier) {
     val bar = w.hotbar()
     val gathering = w.gatherSkill() != null
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        if (gathering) T("${w.gatherSkill()?.title?.uppercase()} TALENTS", Pal.Green, 8.sp, bold = true)
+        if (gathering) T("${w.gatherSkill()?.title?.uppercase()} SKILLS", Pal.Green, 8.sp, bold = true)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for (i in 0 until HOTBAR_SLOTS) {
                 val s = bar.getOrNull(i)

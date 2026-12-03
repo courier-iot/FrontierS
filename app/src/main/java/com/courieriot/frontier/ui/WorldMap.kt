@@ -179,6 +179,14 @@ fun WorldMapScreen(vm: GameVM) {
                     pens.text.color = (if (known) Pal.Text else Pal.Dim).toArgb()
                     nc.drawText(label, p.x, p.y + r + 30f, pens.stroke)
                     nc.drawText(label, p.x, p.y + r + 30f, pens.text)
+                    val rec = com.courieriot.frontier.game.stageLevel(i)
+                    if (known && rec > 0) {
+                        val lt = "Lv $rec"
+                        pens.text.textSize = 21f; pens.stroke.textSize = 21f
+                        pens.text.color = stageColor(game.hero?.lvl ?: 1, i).toArgb()
+                        nc.drawText(lt, p.x, p.y + r + 54f, pens.stroke)
+                        nc.drawText(lt, p.x, p.y + r + 54f, pens.text)
+                    }
                     if (!known) {
                         pens.text.color = Pal.Text.toArgb()
                         nc.drawText("?", p.x, p.y + 9f, pens.text)
@@ -240,6 +248,19 @@ private fun MapDetails(vm: GameVM, i: Int) {
     ) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             T(if (known) m.name else "??? · Unexplored", if (known) Color(m.planet) else Pal.Dim, 15.sp, bold = true)
+            val rec = com.courieriot.frontier.game.stageLevel(i)
+            val hl = game.hero?.lvl ?: 1
+            if (known && rec > 0) {
+                val mult = com.courieriot.frontier.game.stageXpMult(hl, i)
+                T(
+                    "Recommended Lv $rec · " + when {
+                        hl < rec - 3 -> "dangerous for you (Lv $hl)"
+                        mult >= 1.0 -> "full XP for you"
+                        else -> "out-leveled: about ${(mult * 100).toInt()}% XP"
+                    },
+                    stageColor(hl, i), 11.sp, bold = true,
+                )
+            }
             Spacer(Modifier.height(3.dp))
             if (!known) {
                 T("Walk through the portal leading here to put it on your map.", Pal.Text, 11.sp)
@@ -344,5 +365,17 @@ private fun KnownMapInfo(vm: GameVM, i: Int) {
             Spacer(Modifier.height(6.dp))
             T("Kills here: ${acc.mapKills[i]}", Pal.Dim, 10.sp)
         }
+    }
+}
+
+
+/** Red: foes well above you. Green: full XP. Gold: you've out-leveled it (reduced XP). */
+fun stageColor(heroLvl: Int, map: Int): Color {
+    val rec = com.courieriot.frontier.game.stageLevel(map)
+    return when {
+        rec <= 0 -> Pal.Dim
+        heroLvl < rec - 3 -> Pal.Red
+        com.courieriot.frontier.game.stageXpMult(heroLvl, map) >= 1.0 -> Pal.Green
+        else -> Pal.Gold
     }
 }

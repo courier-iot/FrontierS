@@ -87,8 +87,8 @@ fun AbilitiesPanel(vm: GameVM) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            T("✦ TALENT PTS ${h.talentPts}", if (h.talentPts > 0) Pal.Gold else Pal.Dim, 12.sp, bold = true)
-            T("◆ SKILL PTS ${h.skillPts}", if (h.skillPts > 0) Pal.Cyan else Pal.Dim, 12.sp, bold = true)
+            T("✦ SKILL PTS ${h.talentPts}", if (h.talentPts > 0) Pal.Gold else Pal.Dim, 12.sp, bold = true)
+            T("◆ TALENT PTS ${h.skillPts}", if (h.skillPts > 0) Pal.Cyan else Pal.Dim, 12.sp, bold = true)
             Spacer(Modifier.width(8.dp))
             T("LOADOUT", Pal.Dim, 10.sp, bold = true)
             val town = game.inTown()
@@ -129,7 +129,7 @@ private fun TalentColumn(vm: GameVM) {
     }
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            T("TALENTS · active", Pal.Gold, 12.sp, bold = true, modifier = Modifier.padding(start = 4.dp))
+            T("SKILLS · active", Pal.Gold, 12.sp, bold = true, modifier = Modifier.padding(start = 4.dp))
             Spacer(Modifier.weight(1f))
             val token = game.hasRespecToken()
             PixelButton(
@@ -150,25 +150,61 @@ private fun TalentColumn(vm: GameVM) {
                 ) { T(s?.glyph ?: "·", if (s != null) c else Pal.Dim, 10.sp, bold = true) }
             }
         }
-        T("Tap a bar slot to clear it. Gathering talents swap in by themselves while you gather.", Pal.Dim, 9.sp)
+        T("Tap a bar slot to clear it. Gathering skills swap in by themselves while you gather.", Pal.Dim, 9.sp)
         SubTabs(tabs, tab.coerceAtMost(tabs.size - 1)) { tab = it }
         LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
             if (tab == 1) item {
                 T(
-                    "Your class skill (${h.cls.affinity.title}) unlocks its talents 4 levels sooner with +25% power.",
+                    "Your class specialty (${h.cls.affinity.title}) unlocks its skills 4 levels sooner with +25% power.",
                     Pal.Green, 10.sp, modifier = Modifier.padding(bottom = 3.dp),
                 )
             }
             items(list, key = { it.id }) { s -> TalentRow(vm, s) }
             item {
-                T("A Talent Point every $TALENT_EVERY levels. Quests and tomes give more.", Pal.Dim, 9.sp, modifier = Modifier.padding(vertical = 8.dp))
+                T("A Skill Point every $TALENT_EVERY levels. Quests and tomes give more.", Pal.Dim, 9.sp, modifier = Modifier.padding(vertical = 8.dp))
             }
         }
     }
 }
 
+/** Compact active-ability row: tap it for the full details popup. */
 @Composable
 private fun TalentRow(vm: GameVM, s: ActiveSkill) {
+    live(vm)
+    val game = vm.game
+    val h = game.hero ?: return
+    val rank = h.rank(s.id)
+    val pts = h.pointRank(s.id)
+    val why = lockReason(h, s)
+    val c = Color(s.color)
+    val unlocked = rank > 0
+    var open by remember { mutableStateOf(false) }
+    if (open) TalentPopup(vm, s) { open = false }
+    Card(border = if (unlocked) c.copy(alpha = 0.6f) else Pal.Line, modifier = Modifier.clickable { open = true }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(30.dp).clip(CircleShape)
+                    .background(if (unlocked) c.copy(alpha = 0.25f) else Pal.Panel2)
+                    .border(2.dp, if (unlocked) c else Pal.Line, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) { T(s.glyph, if (unlocked) c else Pal.Dim, 10.sp, bold = true) }
+            Spacer(Modifier.width(6.dp))
+            Column(Modifier.weight(1f)) {
+                T(s.name + if (s.id in h.load.bar) "  ●" else "", if (unlocked) Pal.Text else Pal.Dim, 12.sp, bold = true, maxLines = 1)
+                T(
+                    if (unlocked) "Rank $rank · ${TAG_NAMES[s.tag] ?: s.tag}" else (why ?: "Ready to unlock"),
+                    if (why != null && !unlocked) Pal.Red else Pal.Dim, 9.sp, maxLines = 1,
+                )
+            }
+            val canRank = why == null && pts < MAX_RANK && h.talentPts > 0
+            PixelButton(if (rank == 0) "UNLOCK" else "+1", Pal.Gold, enabled = canRank, small = true) { vm.act { rankUp(s.id) } }
+        }
+    }
+}
+
+/** Full details for an active ability: what it does, its numbers, what boosts it, and actions. */
+@Composable
+private fun TalentPopup(vm: GameVM, s: ActiveSkill, onClose: () -> Unit) {
     live(vm)
     val game = vm.game
     val h = game.hero ?: return
@@ -179,58 +215,49 @@ private fun TalentRow(vm: GameVM, s: ActiveSkill) {
     val why = lockReason(h, s)
     val c = Color(s.color)
     val unlocked = rank > 0
-    Card(border = if (unlocked) c.copy(alpha = 0.6f) else Pal.Line) {
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(34.dp).clip(CircleShape)
-                        .background(if (unlocked) c.copy(alpha = 0.25f) else Pal.Panel2)
-                        .border(2.dp, if (unlocked) c else Pal.Line, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) { T(s.glyph, if (unlocked) c else Pal.Dim, 11.sp, bold = true) }
-                Spacer(Modifier.width(6.dp))
-                Column(Modifier.weight(1f)) {
-                    T(s.name, if (unlocked) Pal.Text else Pal.Dim, 12.sp, bold = true, maxLines = 1)
-                    T(
-                        if (unlocked) "Rank $rank" + (if (tomes > 0) " ($tomes from tomes)" else "") + " · ${TAG_NAMES[s.tag] ?: s.tag}"
-                        else (why ?: "Ready to unlock") + " · ${TAG_NAMES[s.tag] ?: s.tag}",
-                        if (why != null && !unlocked) Pal.Red else Pal.Dim, 9.sp, maxLines = 1,
-                    )
-                }
+    Popup(onClose, c) {
+        PopupTitle(
+            s.name,
+            (if (unlocked) "Rank $rank" + (if (tomes > 0) " ($tomes from tomes)" else "") else (why ?: "Ready to unlock")) +
+                " · ${TAG_NAMES[s.tag] ?: s.tag} skill · $pts/$MAX_RANK points",
+            c, onClose,
+        ) {
+            Box(
+                Modifier.size(38.dp).clip(CircleShape).background(c.copy(alpha = 0.25f)).border(2.dp, c, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) { T(s.glyph, c, 12.sp, bold = true) }
+        }
+        T(s.desc, Pal.Text, 11.sp, modifier = Modifier.padding(top = 4.dp))
+        if (unlocked) {
+            val power = talentPower(h, s)
+            val cd = talentCd(h, s, d?.cdr ?: 0.0)
+            val powTxt = when (s.kind) {
+                SkillKind.BUFF -> "Strength x${String.format("%.2f", 1.0 + (power - 1.0) * 0.5)}"
+                else -> "Power x${String.format("%.2f", power)}"
             }
-            T(s.desc, Pal.Dim, 10.sp)
-            if (unlocked) {
-                val power = talentPower(h, s)
-                val cd = talentCd(h, s, d?.cdr ?: 0.0)
-                val powTxt = when (s.kind) {
-                    SkillKind.BUFF -> "strength x${String.format("%.2f", 1.0 + (power - 1.0) * 0.5)}"
-                    else -> "power x${String.format("%.2f", power)}"
-                }
-                T("$powTxt · cooldown ${String.format("%.1f", cd)}s", Pal.Cyan, 10.sp)
-            } else {
-                val lv = unlockLvl(h, s)
-                if (s.res != null && lv < s.lvl) T("Class skill bonus: unlocks at Lv $lv instead of ${s.lvl}", Pal.Green, 9.sp)
+            T("$powTxt · cooldown ${String.format("%.1f", cd)}s", Pal.Cyan, 11.sp)
+        }
+        T("Each rank: +12% power, −3% cooldown.", Pal.Dim, 10.sp)
+        val lv = unlockLvl(h, s)
+        if (s.res != null && lv < s.lvl) T("Class specialty bonus: unlocks at Lv $lv instead of ${s.lvl}, +25% power.", Pal.Green, 10.sp)
+        if (s.req != null) {
+            val ok = h.passive(s.req) >= s.reqLv
+            T("Needs ${PASSIVE_BY_ID[s.req]?.name ?: s.req} Lv ${s.reqLv}", if (ok) Pal.Green else Pal.Red, 10.sp)
+        }
+        val linked = (PASSIVES + SUB_PASSIVES).filter { (it.link == s.tag) && (it.cls == null || it.cls == h.cls) && (it.sub == null || it.sub.cls == h.cls) }
+        if (linked.isNotEmpty()) T("Boosted by talents: " + linked.joinToString { it.name }, Pal.Violet, 10.sp)
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            val canRank = why == null && pts < MAX_RANK && h.talentPts > 0
+            PixelButton(if (rank == 0) "UNLOCK" else "+1 RANK", Pal.Gold, enabled = canRank, small = true, sub = "1 skill pt") { vm.act { rankUp(s.id) } }
+            val tome = game.tomeFor(s)
+            if (tome != null && why == null && tomes < TOME_MAX) {
+                PixelButton("TOME", Pal.Pink, small = true, sub = "+1 free") { vm.act { useTome(s.id) } }
             }
-            // links: which passives feed this talent
-            val linked = (PASSIVES + SUB_PASSIVES).filter { (it.link == s.tag) && (it.cls == null || it.cls == h.cls) && (it.sub == null || it.sub.cls == h.cls) }
-            if (linked.isNotEmpty()) {
-                T("Boosted by: " + linked.joinToString { it.name }, Pal.Violet, 9.sp)
-            }
-            Spacer(Modifier.height(4.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                val canRank = why == null && pts < MAX_RANK && h.talentPts > 0
-                PixelButton(if (rank == 0) "UNLOCK" else "+1 RANK", Pal.Gold, enabled = canRank, small = true, sub = "1 pt") { vm.act { rankUp(s.id) } }
-                val tome = game.tomeFor(s)
-                if (tome != null && why == null && tomes < TOME_MAX) {
-                    PixelButton("TOME", Pal.Pink, small = true, sub = "+1 free") { vm.act { useTome(s.id) } }
-                }
-                val barable = !(s.res == Skill.MINING || s.res == Skill.HARVEST)
-                if (unlocked && barable) {
-                    val on = s.id in h.load.bar
-                    PixelButton(if (on) "ON BAR ✓" else "TO BAR", if (on) Pal.Green else Pal.Cyan, small = true) { vm.act { toggleBar(s.id) } }
-                }
-                Spacer(Modifier.weight(1f))
-                T("$pts/$MAX_RANK", if (pts >= MAX_RANK) Pal.Gold else Pal.Dim, 10.sp, bold = true)
+            val barable = !(s.res == Skill.MINING || s.res == Skill.HARVEST)
+            if (unlocked && barable) {
+                val on = s.id in h.load.bar
+                PixelButton(if (on) "ON BAR ✓" else "TO BAR", if (on) Pal.Green else Pal.Cyan, small = true) { vm.act { toggleBar(s.id) } }
             }
         }
     }
@@ -253,7 +280,7 @@ private fun SkillColumn(vm: GameVM) {
     }
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            T("SKILLS · passive", Pal.Cyan, 12.sp, bold = true, modifier = Modifier.padding(start = 4.dp))
+            T("TALENTS · passive", Pal.Cyan, 12.sp, bold = true, modifier = Modifier.padding(start = 4.dp))
             Spacer(Modifier.weight(1f))
             val token = game.hasRespecToken()
             PixelButton(
@@ -261,7 +288,7 @@ private fun SkillColumn(vm: GameVM) {
                 sub = if (token) "1 token" else "⬡ ${fmt(game.respecCost(h))}",
             ) { vm.act { resetPassives() } }
         }
-        T("A Skill Point every level. Some skills unlock talents or power them up.", Pal.Dim, 9.sp, modifier = Modifier.padding(vertical = 4.dp))
+        T("A Talent Point every level. Some talents unlock skills or power them up.", Pal.Dim, 9.sp, modifier = Modifier.padding(vertical = 4.dp))
         SubTabs(tabs, tab.coerceAtMost(tabs.size - 1)) { tab = it }
         LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
             items(list, key = { it.id }) { t -> PassiveRow(vm, t) }
@@ -270,41 +297,26 @@ private fun SkillColumn(vm: GameVM) {
     }
 }
 
+/** Compact passive row: tap it for details and spending several points at once. */
 @Composable
 private fun PassiveRow(vm: GameVM, t: PassiveDef) {
     live(vm)
     val h = vm.game.hero ?: return
     val lv = h.passive(t.id)
     val maxed = lv >= t.max
-    val per = if (t.pct) pctTxt(t.per) else String.format("%.1f", t.per)
     val now = if (t.pct) pctTxt(t.per * lv) else String.format("%.1f", t.per * lv)
     val col = t.sub?.let { Color(it.color) } ?: if (t.cls != null) Color(h.cls.color) else Pal.Violet
-    // talents this passive unlocks (requirement) for this class
     val unlocks = talentsFor(h).filter { it.req == t.id }
-    Card(border = if (lv > 0) col.copy(alpha = 0.55f) else Pal.Line) {
+    var open by remember { mutableStateOf(false) }
+    if (open) PassivePopup(vm, t) { open = false }
+    Card(border = if (lv > 0) col.copy(alpha = 0.55f) else Pal.Line, modifier = Modifier.clickable { open = true }) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    T(t.name, Pal.Text, 12.sp, bold = true, maxLines = 1)
-                    T("${t.desc}: +$now  (+$per/lv)", Pal.Dim, 10.sp)
+                    T(t.name + if (t.link != null || unlocks.isNotEmpty()) "  ⟡" else "", Pal.Text, 12.sp, bold = true, maxLines = 1)
+                    T("${t.desc} +$now", Pal.Dim, 9.sp, maxLines = 1)
                 }
-                val ok = h.skillPts > 0 && !maxed
-                PixelButton("+1", col, enabled = ok, small = true) { vm.act { addPassive(t.id, 1) } }
-                Spacer(Modifier.width(3.dp))
-                PixelButton("+5", col, enabled = ok, small = true) { vm.act { addPassive(t.id, 5) } }
-            }
-            if (t.link != null) {
-                T(
-                    "Link: +${pctTxt(t.linkPer)}/lv ${TAG_NAMES[t.link] ?: t.link} talent power (now +${pctTxt(t.linkPer * lv)})",
-                    if (lv > 0) Pal.Violet else Pal.Dim, 9.sp,
-                )
-            }
-            for (u in unlocks) {
-                val done = lv >= u.reqLv
-                T(
-                    (if (done) "✓ Unlocks " else "At Lv ${u.reqLv}: unlocks ") + u.name,
-                    if (done) Pal.Green else Pal.Gold, 9.sp, bold = !done,
-                )
+                PixelButton("+1", col, enabled = h.skillPts > 0 && !maxed, small = true) { vm.act { addPassive(t.id, 1) } }
             }
             Spacer(Modifier.height(3.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -312,6 +324,46 @@ private fun PassiveRow(vm: GameVM, t: PassiveDef) {
                 T("  $lv/${t.max}", if (maxed) Pal.Gold else Pal.Dim, 10.sp, bold = true)
             }
         }
+    }
+}
+
+@Composable
+private fun PassivePopup(vm: GameVM, t: PassiveDef, onClose: () -> Unit) {
+    live(vm)
+    val h = vm.game.hero ?: return
+    val lv = h.passive(t.id)
+    val maxed = lv >= t.max
+    val per = if (t.pct) pctTxt(t.per) else String.format("%.1f", t.per)
+    val now = if (t.pct) pctTxt(t.per * lv) else String.format("%.1f", t.per * lv)
+    val col = t.sub?.let { Color(it.color) } ?: if (t.cls != null) Color(h.cls.color) else Pal.Violet
+    val room = (t.max - lv).coerceAtMost(h.skillPts)
+    var qty by remember(t.id) { mutableStateOf(1) }
+    Popup(onClose, col) {
+        PopupTitle(t.name, "Talent · Lv $lv/${t.max} · ${h.skillPts} talent pts left", col, onClose)
+        T("${t.desc}: +$now now (+$per per level)", Pal.Text, 11.sp, modifier = Modifier.padding(top = 4.dp))
+        if (t.link != null) {
+            T(
+                "Link: +${pctTxt(t.linkPer)} per level to ${TAG_NAMES[t.link] ?: t.link} skills (now +${pctTxt(t.linkPer * lv)})",
+                Pal.Violet, 10.sp,
+            )
+            val fed = talentsFor(h).filter { it.tag == t.link }
+            if (fed.isNotEmpty()) T("Powers up: " + fed.joinToString { it.name }, Pal.Dim, 10.sp)
+        }
+        for (u in talentsFor(h).filter { it.req == t.id }) {
+            val done = lv >= u.reqLv
+            T((if (done) "✓ Unlocked " else "At Lv ${u.reqLv}: unlocks ") + u.name, if (done) Pal.Green else Pal.Gold, 10.sp, bold = !done)
+        }
+        Spacer(Modifier.height(4.dp))
+        Bar(lv.toFloat() / t.max, if (maxed) Pal.Gold else col, Modifier.fillMaxWidth(), 5.dp)
+        Spacer(Modifier.height(8.dp))
+        if (!maxed) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                QtyStepper(qty, room.coerceAtLeast(1), { qty = it })
+                Spacer(Modifier.width(8.dp))
+                val q = qty.coerceIn(1, room.coerceAtLeast(1))
+                PixelButton("TRAIN +$q", col, enabled = room > 0, small = true) { vm.act { addPassive(t.id, q) } }
+            }
+        } else T("Maxed", Pal.Gold, 12.sp, bold = true)
     }
 }
 
@@ -327,7 +379,7 @@ fun QuenchRow(vm: GameVM) {
     val w = game.world
     val active = w.buff("forge")
     if (h.rank(s.id) <= 0) {
-        T("Unlock the Quench talent (Abilities › Resource) for bonus forge copies.", Pal.Dim, 10.sp, modifier = Modifier.padding(bottom = 4.dp))
+        T("Unlock the Quench skill (Abilities › Resource) for bonus forge copies.", Pal.Dim, 10.sp, modifier = Modifier.padding(bottom = 4.dp))
         return
     }
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 4.dp)) {
